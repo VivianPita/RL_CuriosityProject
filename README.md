@@ -3,7 +3,8 @@
 Intrinsic motivation with **ICM** (Pathak et al. 2017, [arXiv:1705.05363](https://arxiv.org/abs/1705.05363))
 and **RND** (Burda et al. 2018) on sparse-reward MiniGrid, with a **noisy-TV** distractor test.
 
-**Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md) · project log with all results so far: [`docs/PROJECT_LOG.md`](docs/PROJECT_LOG.md).**
+**Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md) · project log with all results so far: [`docs/PROJECT_LOG.md`](docs/PROJECT_LOG.md) ·
+the project explained from scratch, study notes in Italian: [`docs/SPIEGAZIONE_PROGETTO.md`](docs/SPIEGAZIONE_PROGETTO.md).**
 
 All methods share the same PPO learner and differ only in the exploration bonus:
 
@@ -148,7 +149,7 @@ curiosity/
   utils.py     running statistics, GAE
 tests/         pytest suite (includes a tiny end-to-end training of every method)
 scripts/       Windows one-click scripts
-docs/          roadmap and project log
+docs/          roadmap, project log, study notes (Italian)
 results/       plots and tables of finished experiments
 runs/          per-run config.json / progress.csv / done.json
 notebooks/     Colab notebook
