@@ -66,6 +66,10 @@ def rank(group: pd.DataFrame) -> list[float]:
 
 def stage1(runs_root: str) -> dict:
     tab = pilot_table(runs_root, "doorkey")
+    missing = tab[(tab.method != "none") & (tab.seeds < 3)]
+    if len(missing) or not {"count", "icm", "rnd"} <= set(tab.method):
+        raise SystemExit("DoorKey pilot not complete yet (every bonus needs its 4 values x 3 seeds); "
+                         "finish the DoorKey sessions first.\n" + tab.round(4).to_string(index=False))
     print("DoorKey-8x8 pilot (mean over seeds):")
     print(tab.round(4).to_string(index=False))
     out = {"methods": {}, "baseline_auc": None}

@@ -377,6 +377,10 @@ choices: `runs/pilot/pilot_choice.json`, `runs/pilot/final_choice.json`
 
 ICM-pixels is not in the pilot (it is an ablation of ICM): it uses ICM's coefficient.
 
+To avoid running the laptop for ~15 h in a row, the pilot can also be run as **5 sessions of ~2.5–3.5 h**
+(`scripts/pilot_session1…5_*.bat`, table in ROADMAP.md). The selection refuses to run until the DoorKey part is
+complete (all values × 3 seeds), so sessions cannot be mixed up.
+
 Results: *to be added when the run finishes.*
 
 ---

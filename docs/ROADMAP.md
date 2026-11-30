@@ -13,7 +13,7 @@ are rough. Steps 6–7 can be split across the laptop, Colab and other members' 
 | 1 | **ICM forward-model learning rate** (does ICM stop spinning in place?) | diagnosis | `scripts/diagnose_v3_windows.bat` (group `icm_lr`) | `diagnosis_v3/` | ~1 h 40 | ✅ done: no — keep `bonus_lr = 1e-4`, report spinning |
 | 2 | **RND observation normalisation**: per pixel (paper) vs per channel | diagnosis | same script (group `rnd_norm`) | `diagnosis_v3/` | ~1 h | ✅ done: keep per-pixel (paper), report idling |
 | 3 | **Freeze the code**: pick ICM `bonus_lr` and RND normalisation from steps 1–2; from here on no change to the methods | decision | — | tag `v1.0-frozen` in git | — | ✅ done (Count kept as ideal reference; pilot option 2) |
-| 4 | **Pilot**: tune `int_coef` per bonus, 3 seeds: full grid on DoorKey-8x8, then the 2 best values per bonus checked on MultiRoom-N4-S5 | tuning | `scripts/pilot_windows.bat` (groups `pilot`, `pilot_mr` + `curiosity.pilot_select`) | `runs/pilot/`, `results/pilot/` | ~14 h | ⏳ ready to run |
+| 4 | **Pilot**: tune `int_coef` per bonus, 3 seeds: full grid on DoorKey-8x8, then the 2 best values per bonus checked on MultiRoom-N4-S5 | tuning | `scripts/pilot_session1…5_*.bat` (5 sessions of ~2.5–3.5 h) or `scripts/pilot_windows.bat` (all at once) | `runs/pilot/`, `results/pilot/` | ~14–16 h | ⏳ ready to run |
 | 5 | **Fix the coefficients** chosen by the pilot as defaults (`DEFAULT_INT_COEF`, printed by `pilot_select --final`) | decision | — | commit + tag `v1.1-final-config` | — | to do |
 | 6 | **Core**: 3 environments × {none, count, ICM, RND} × 5 seeds | **final** | `--group core` | `runs/core/` | ~30–40 h | to do |
 | 7 | **Noisy TV + ICM-pixels**: DoorKey with the noisy TV, all methods + ICM-pixels, 5 seeds | **final** | `--group noisy`, `--group pixels` | `runs/noisy/`, `runs/pixels/` | ~10 h | to do |
@@ -49,3 +49,20 @@ same tuning effort.
 * **Step 4 (pilot), MultiRoom stage:** between the 2 candidates, the higher mean MultiRoom AUC wins; if within
   0.01 (e.g. both ≈ 0), more distinct states per episode on MultiRoom (≥ 5% difference); otherwise the DoorKey
   winner is kept. ICM-pixels uses ICM's value. All of this is implemented in `curiosity/pilot_select.py`.
+
+## Running long steps in sessions
+
+Long steps are split into sessions of about 3 hours, so the laptop does not have to run for 15 hours in a row:
+
+| session | script | what | runs | time |
+|---------|--------|------|------|------|
+| 1 | `pilot_session1_ppo_count.bat` | DoorKey: plain PPO + Count | 15 | ~3.5 h |
+| 2 | `pilot_session2_icm.bat` | DoorKey: ICM | 12 | ~3.5 h |
+| 3 | `pilot_session3_rnd.bat` | DoorKey: RND, then choice of the 2 best values per bonus | 12 | ~3.5 h |
+| 4 | `pilot_session4_multiroom_a.bat` | MultiRoom check: Count + ICM | 12 | ~3 h |
+| 5 | `pilot_session5_multiroom_b.bat` | MultiRoom check: RND + plain PPO, then final choice and plots | 9 | ~2.5 h |
+
+Run them in order, with breaks in between as needed. Each run saves its results only when it finishes, so the
+safe moment to stop is when a session ends. Stopping in the middle (closing the window) loses only the runs in
+progress (up to 4, each ~1 h of work); running the same session again skips everything already finished.
+The final experiments (steps 6–7) will be split the same way.

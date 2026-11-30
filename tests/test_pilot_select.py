@@ -20,6 +20,13 @@ def _run(root, env, method, coef, seed, speed, states=10.0):
     open(os.path.join(d, "done.json"), "w").write("{}")
 
 
+def test_stage1_refuses_incomplete_pilot(tmp_path):
+    import pytest
+    _run(str(tmp_path), "doorkey", "icm", 0.1, 0, 0.5)
+    with pytest.raises(SystemExit):
+        pilot_select.stage1(str(tmp_path))
+
+
 def test_two_stage_selection(tmp_path):
     root = str(tmp_path)
     for s in range(3):
