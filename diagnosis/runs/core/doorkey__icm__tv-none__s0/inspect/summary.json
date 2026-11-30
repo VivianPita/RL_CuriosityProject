@@ -1,0 +1,32 @@
+{
+  "run": "diagnosis\\runs\\core\\doorkey__icm__tv-none__s0",
+  "env": "doorkey",
+  "method": "icm",
+  "tv": "none",
+  "episodes": 20,
+  "policy": "stochastic",
+  "success_rate": 0.0,
+  "return_mean": 0.0,
+  "length_mean": 640.0,
+  "distinct_states_mean": 98.8,
+  "noop_frac_mean": 0.26960937500000004,
+  "effective_toggles_mean": 0.0,
+  "action_frac": {
+    "left": 0.311328125,
+    "right": 0.304609375,
+    "forward": 0.129296875,
+    "pickup": 0.051953125,
+    "drop": 0.08796875,
+    "toggle": 0.057265625,
+    "done": 0.057578125
+  },
+  "int_reward_by_action": {
+    "left": 155.9876293005279,
+    "right": 186.35674665303804,
+    "forward": 216.27576313537412,
+    "pickup": 178.74059633240665,
+    "drop": 179.00179527580843,
+    "toggle": 109.54272605614968,
+    "done": 116.79874494182529
+  }
+}

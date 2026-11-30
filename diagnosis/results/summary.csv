@@ -1,0 +1,5 @@
+env,tv,method,seeds,finished,final_success,final_success_ci,auc_success,auc_success_ci,steps_to_80,steps_to_80_ci,ep_distinct,ep_distinct_ci,tv_in_view,tv_in_view_ci
+doorkey,none,count,1,1,0.015102040816326531,,0.03037312313882957,,,,96.025306122449,,0.0,
+doorkey,none,icm,1,1,0.014081632653061229,,0.00221184,,,,93.3295918367347,,0.0,
+doorkey,none,none,1,1,0.9997959183673469,,0.5476412200193278,,497664.0,,19.196326530612247,,0.0,
+doorkey,none,rnd,1,1,0.0,,0.001568,,,,27.580816326530613,,0.0,

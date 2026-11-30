@@ -9,7 +9,7 @@ Raw data for every entry is in the repo (paths given below).
 | Week | Plan | Status |
 |------|------|--------|
 | 1 | Infrastructure, PPO, throughput | ✅ code + tests · ✅ sanity check (PPO solves DoorKey-5x5) |
-| 2 | ICM, RND, Count, noisy TV | ✅ code + tests · ✅ smoke test · ⏳ **diagnosis of ICM/RND exploration** |
+| 2 | ICM, RND, Count, noisy TV | ✅ code + tests · ✅ smoke test · ✅ diagnosis · ⏳ **fixes to the bonus scaling (proposed, not yet applied)** |
 | 3 | Pilot: tune `int_coef` on DoorKey | to do (after the diagnosis) |
 | 4–5 | Core runs, noisy TV, ICM-pixels | to do |
 | 6 | Report, demo | to do |
@@ -74,7 +74,7 @@ Hypotheses
 
 ---
 
-## 2026-11-30 — Diagnosis of ICM/RND exploration (in progress)
+## 2026-11-30 — Diagnosis of ICM/RND exploration
 
 `scripts/diagnose_windows.bat` · data: `diagnosis/runs/` · plots: `diagnosis/results/` and
 `diagnosis/runs/core/<run>/inspect/`
@@ -93,7 +93,55 @@ New things logged to tell the hypotheses apart:
 | `int_reward.png`, `int_reward_by_action` | `inspect/` | which actions the bonus rewards most (H1) |
 | curves at 1M steps | `diagnosis/results/` | whether ICM/RND catch up with more steps (H3) |
 
-Results: *to be added when the run finishes.*
+### Results (1 seed, 1M steps, default `int_coef`: count 0.1, ICM/RND 0.5)
+
+![diagnosis](../diagnosis/results/diagnosis_overview.png)
+
+| method | success at 1M | distinct states / episode | "forward" actions | steps that change nothing | inspection (20 episodes) |
+|--------|---------------|---------------------------|-------------------|---------------------------|--------------------------|
+| none (PPO) | **1.00** (80% reached at ~500k) | ~19 | ~60% | ~0% | solves every episode in ~19 steps |
+| count | 0.03 | ~100 | ~15% | ~43% | wanders everywhere, rarely finishes |
+| ICM | 0.01 | ~90 (only after 750k; ~15 before) | 2–12% | ~27% | stays in the first room, does not pick up the key |
+| RND | 0.00 | 5–35 | **<1%** for most of training | **80–98%** | stands still in the first room (see GIF) |
+
+Per-run plots and GIFs: `diagnosis/runs/core/doorkey__<method>__tv-none__s0/inspect/`
+(`episode_0.gif`, `heatmap.png`, `actions.png`, `int_reward.png`, `summary.json`).
+
+### What this means
+
+1. **Plain PPO solves DoorKey-8x8** (one seed, ~500k steps): random exploration is enough to find the goal
+   at this size. On DoorKey the bonuses can only show a speed-up, not "solve vs. fail".
+2. **With the default coefficients every bonus makes things worse.** Hypothesis 3 ("too early") is ruled out:
+   at 1M steps the gap is larger, not smaller.
+3. **Count: the bonus is too strong.** It explores the most (~100 states per episode) but the weighted
+   intrinsic advantage is 5–10× larger than the extrinsic one for the whole run, so reaching the goal
+   barely matters. → `int_coef = 0.1` is too high.
+4. **ICM and RND: early collapse, then a bonus too weak to recover** (hypotheses 1 + 2 together).
+   * In the first ~50k steps, while the bonus is still large and noisy, the policy entropy drops and the
+     agent almost stops moving forward; the RND agent ends up doing useless actions (drop / toggle / done
+     on nothing) in 80–98% of the steps and never leaves the first room.
+   * Afterwards the normalised bonus becomes tiny (≈0.0002–0.002 per step), because the running std used to
+     normalise it still remembers the huge errors of the first rollouts. For RND it is below the
+     extrinsic noise for almost the whole run (`adv_int_std / adv_ext_std` < 1), so nothing pushes the agent
+     out of its corner. ICM drifts below 1 after ~550k steps.
+   * ICM's raw error keeps growing in scale (raw rewards in the hundreds to thousands) because its
+     features are unbounded: normalisation hides this, but it makes the bonus scale drift.
+
+**Verdict: no bug in the plumbing (tests, logging and the PPO baseline are fine), but the bonus scaling must
+be fixed before the pilot.** Running the core experiments as they are would only show "curiosity hurts",
+for reasons that have to do with the scaling and not with the methods.
+
+### Proposed fixes (to be agreed before the pilot)
+
+1. **Intrinsic-reward normalisation with a short memory** (exponential moving average instead of the
+   whole history), so the bonus keeps a stable scale while the predictor improves.
+2. **Bounded ICM features** (L2-normalised or LayerNorm), as several ICM re-implementations do.
+3. **Pilot grid moved to smaller coefficients**, e.g. count {0.001, 0.003, 0.01, 0.03} and ICM/RND
+   {0.05, 0.1, 0.3, 1.0} after fix 1, and judged on success *and* exploration.
+4. **Check that the other environments really need exploration**: 1M steps of plain PPO on
+   MultiRoom-N4-S5 and KeyCorridorS3R3. If PPO solves them too, move to harder variants
+   (e.g. MultiRoom-N6, KeyCorridorS4R3), otherwise the core comparison cannot show what the bonuses add.
+5. Then re-run this diagnosis with the fixes (same script) and compare with the table above.
 
 ---
 
