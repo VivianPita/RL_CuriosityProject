@@ -3,6 +3,8 @@
 Intrinsic motivation with **ICM** (Pathak et al. 2017, [arXiv:1705.05363](https://arxiv.org/abs/1705.05363))
 and **RND** (Burda et al. 2018) on sparse-reward MiniGrid, with a **noisy-TV** distractor test.
 
+**Project log with all results so far: [`docs/PROJECT_LOG.md`](docs/PROJECT_LOG.md).**
+
 All methods share the same PPO learner and differ only in the exploration bonus:
 
 | method        | intrinsic reward                                                                 |
@@ -69,7 +71,9 @@ Each run writes `runs/<group>/<env>__<method>__tv-<tv>__s<seed>/` with `config.j
 Logged per update: `success_rate`, `return_mean`, `ep_len_mean` (rolling window of the last 100 training
 episodes), `ep_distinct_states` (distinct true states per episode), `distinct_states_total`,
 `tv_in_view_frac`, raw and normalised intrinsic reward, PPO and bonus losses (e.g. ICM inverse-model
-accuracy), `sps`.
+accuracy), `sps`, and diagnostics: action frequencies (`act_left` … `act_done`), `noop_frac` (steps that
+leave the true state unchanged) and the scale of the extrinsic and weighted intrinsic advantages
+(`adv_ext_std`, `adv_int_std`).
 
 `curiosity.analyze` reports, as mean ± 95% t-interval over seeds: final success (last 10% of training),
 area under the success curve, steps to 80% success, distinct states per episode, fraction of time with the
@@ -87,8 +91,23 @@ and so is `results/`. Models (`*.pt`) and `stdout.log` are ignored. Workflow for
 Run folders are named by env, method, TV mode and seed, so runs from different machines never collide.
 Do not run the same group/seed on two machines.
 
-On Windows, `scripts/setup_windows.bat` installs everything (venv, PyTorch with CUDA, requirements,
-tests) and `scripts/sanity_windows.bat` runs the week-1 PPO check and plots it in `results/sanity`.
+## Windows one-click scripts (`scripts/`)
+
+| script | what it does | output |
+|--------|--------------|--------|
+| `setup_windows.bat` | venv, PyTorch with CUDA, requirements, tests | `setup_log.txt` |
+| `sanity_windows.bat` | week-1 check: PPO alone on DoorKey-5x5, 300k steps | `runs/sanity`, `results/sanity` |
+| `smoke_windows.bat` | every method on DoorKey-8x8, 200k steps, 4 in parallel | `runs_smoke/` (not tracked) |
+| `diagnose_windows.bat` | every method on DoorKey-8x8, 1M steps, then policy inspection | `diagnosis/` |
+
+## Looking at a trained agent
+
+```bash
+python -m curiosity.inspect_policy --run-dir runs/core/doorkey__icm__tv-none__s0 --episodes 20
+```
+
+Writes `inspect/` inside the run folder: action frequencies, a visit heatmap, the intrinsic reward along an
+episode, a GIF of one episode and `summary.json`.
 
 ## Implementation notes
 
@@ -113,7 +132,12 @@ curiosity/
   train.py     PPO training loop and CLI
   sweep.py     experiment matrix and runner
   analyze.py   aggregation, plots, tables (no torch needed)
+  inspect_policy.py  replay a trained agent: actions, heatmap, GIF
   utils.py     running statistics, GAE
-tests/         pytest suite
+tests/         pytest suite (includes a tiny end-to-end training of every method)
+scripts/       Windows one-click scripts
+docs/          project log
+results/       plots and tables of finished experiments
+runs/          per-run config.json / progress.csv / done.json
 notebooks/     Colab notebook
 ```

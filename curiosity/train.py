@@ -25,7 +25,7 @@ import torch.nn as nn
 from torch.distributions import Categorical
 
 from .bonuses import METHODS, RND, make_bonus
-from .envs import TV_MODES, make_vec_env, resolve_env_id
+from .envs import ACTION_NAMES, TV_MODES, make_vec_env, resolve_env_id
 from .models import ActorCritic
 from .utils import RewardForwardFilter, RunningMeanStd, gae
 
@@ -146,6 +146,7 @@ def train(cfg: Config) -> str:
     vext_buf = np.zeros((T, N), dtype=np.float32)
     vint_buf = np.zeros((T, N), dtype=np.float32)
     key_buf = np.zeros((T, N), dtype=np.int64)
+    prev_key_buf = np.zeros((T, N), dtype=np.int64)
     tv_buf = np.zeros((T, N), dtype=bool)
 
     # episode statistics
@@ -157,6 +158,7 @@ def train(cfg: Config) -> str:
     episodes = 0
 
     obs_np, infos = envs.reset()
+    cur_keys = np.array([info["state_key"] for info in infos], dtype=np.int64)
     for i, info in enumerate(infos):
         ep_states[i].add(info["state_key"])
         all_states.add(info["state_key"])
@@ -174,6 +176,7 @@ def train(cfg: Config) -> str:
         # ---------------- rollout ---------------- #
         for t in range(T):
             obs_buf[t] = next_obs
+            prev_key_buf[t] = cur_keys
             with torch.no_grad():
                 logits, v_e, v_i = agent(next_obs)
                 dist = Categorical(logits=logits)
@@ -205,6 +208,7 @@ def train(cfg: Config) -> str:
                     ep_ret[i], ep_len[i] = 0.0, 0
                     ep_states[i] = {infos[i]["state_key"]}
                     all_states.add(infos[i]["state_key"])
+            cur_keys = np.array([inf["state_key"] for inf in infos], dtype=np.int64)
             next_obs = torch.as_tensor(o, device=device)
             global_step += N
 
@@ -232,6 +236,7 @@ def train(cfg: Config) -> str:
                                cfg.gae_lambda, episodic=cfg.int_episodic)
             adv = cfg.ext_coef * adv_e + cfg.int_coef * adv_i
         else:
+            adv_i = np.zeros_like(adv_e)
             ret_i = np.zeros_like(ret_e)
             adv = adv_e
 
@@ -280,6 +285,16 @@ def train(cfg: Config) -> str:
 
         # ---------------- logging ---------------- #
         w = np.array(window) if window else np.full((1, 4), np.nan)
+        act_frac = np.bincount(act_buf.cpu().numpy().ravel(), minlength=n_actions) / batch_size
+        diag = {
+            # scale of the two advantage streams after weighting: if adv_int_std << adv_ext_std
+            # the bonus barely affects the policy
+            "adv_ext_std": float(np.std(cfg.ext_coef * adv_e)),
+            "adv_int_std": float(np.std(cfg.int_coef * adv_i)) if use_int else 0.0,
+            # fraction of steps whose true state did not change (bumping walls, useless actions)
+            "noop_frac": float(np.mean(key_buf == prev_key_buf)),
+            **{f"act_{ACTION_NAMES[a] if a < len(ACTION_NAMES) else a}": float(act_frac[a]) for a in range(n_actions)},
+        }
         row = {
             "update": update,
             "global_step": global_step,
@@ -294,6 +309,7 @@ def train(cfg: Config) -> str:
             "int_reward_mean": float(np.mean(int_rew)),
             "ext_reward_mean": float(rew_buf.mean()),
             "sps": int(global_step / (time.time() - start)),
+            **diag,
             **{k: float(np.mean(v)) for k, v in stats.items()},
             **{k: float(np.mean(v)) for k, v in bonus_stats.items()},
         }
@@ -311,8 +327,11 @@ def train(cfg: Config) -> str:
     csv_file.close()
     envs.close()
     if cfg.save_model:
-        torch.save({"agent": agent.state_dict(), "bonus": bonus.state_dict(), "config": dataclasses.asdict(cfg)},
-                   os.path.join(cfg.run_dir, "model.pt"))
+        ckpt = {"agent": agent.state_dict(), "bonus": bonus.state_dict(), "config": dataclasses.asdict(cfg),
+                "int_rms": int_rms.state_dict()}
+        if isinstance(bonus, RND):
+            ckpt["rnd_obs_rms"] = bonus.obs_rms.state_dict()
+        torch.save(ckpt, os.path.join(cfg.run_dir, "model.pt"))
     with open(os.path.join(cfg.run_dir, "done.json"), "w") as f:
         json.dump({"global_step": global_step, "minutes": (time.time() - start) / 60}, f)
     return cfg.run_dir

@@ -35,6 +35,7 @@ ENV_IDS = {
 
 TV_MODES = ("none", "global", "local", "action")
 DONE_ACTION = 6  # MiniGrid's "done" action, unused by these tasks
+ACTION_NAMES = ("left", "right", "forward", "pickup", "drop", "toggle", "done")
 
 
 def resolve_env_id(name: str) -> str:

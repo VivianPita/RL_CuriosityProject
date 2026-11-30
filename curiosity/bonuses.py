@@ -194,7 +194,14 @@ class RND(Bonus):
     def update_obs_stats(self, next_obs: torch.Tensor) -> None:
         """Call once per rollout, before ``compute``."""
         self.obs_rms.update(next_obs[:, -3:].float().cpu().numpy())
-        device = next_obs.device
+        self._refresh_norm(next_obs.device)
+
+    def load_obs_stats(self, state: dict, device) -> None:
+        """Restore the observation statistics saved in a checkpoint."""
+        self.obs_rms.mean, self.obs_rms.var, self.obs_rms.count = state["mean"], state["var"], state["count"]
+        self._refresh_norm(device)
+
+    def _refresh_norm(self, device) -> None:
         self._mean = torch.as_tensor(self.obs_rms.mean, dtype=torch.float32, device=device)
         self._std = torch.as_tensor(np.sqrt(self.obs_rms.var) + 1e-8, dtype=torch.float32, device=device)
 

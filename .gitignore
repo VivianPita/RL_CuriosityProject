@@ -13,3 +13,4 @@ setup_log.txt
 sanity_log.txt
 smoke_log.txt
 runs_smoke/
+diagnose_log.txt
