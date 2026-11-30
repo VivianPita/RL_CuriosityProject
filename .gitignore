@@ -6,3 +6,5 @@ runs/
 results/
 *.pt
 .ipynb_checkpoints/
+setup_log.txt
+sanity_log.txt
