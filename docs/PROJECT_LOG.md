@@ -306,6 +306,42 @@ Both decisions keep the defaults already in the code, so **no code change is nee
 
 ---
 
+## 2026-11-30 — Open decisions before the freeze and the pilot
+
+Two choices are left before roadmap step 3 (freeze) and step 4 (pilot). Status: **waiting for the group**.
+
+### A. Keep Count in the final experiments?
+
+Count (bonus 1/√N on the true state) is **not in the submitted proposal**; it was added as a reference.
+
+| | keep Count | drop Count |
+|---|-----------|------------|
+| Cost | +13 pilot runs (~3 h), +~25 final runs | — |
+| For | so far the only bonus that explores well; a strong, simple reference; with the noisy TV it separates "novelty of the true state" (immune) from "novelty of the pixels" (`count-obs`, fooled) | stays exactly on the proposal |
+| In the report | presented as an extra reference, not as a studied method | — |
+
+### B. Pilot environments
+
+The pilot only **tunes `int_coef`**; it is not a final result. MultiRoom-N4-S5 stays in the final (core)
+experiments in every option below.
+
+| option | runs (3 seeds, 2M steps) | time (laptop) | comment |
+|--------|--------------------------|---------------|---------|
+| 1. DoorKey-8x8 only | 39 (with Count) | ~9 h | DoorKey is where plain PPO sometimes succeeds, so differences between coefficients show up in success and AUC; it is also the noisy-TV environment |
+| 2. DoorKey + reduced MultiRoom | 39 + 21 | ~14 h | on MultiRoom only the 2 best coefficients per method from DoorKey + plain PPO: checks that the choice transfers |
+| 3. DoorKey + full MultiRoom | 39 + 39 | ~18 h | full grid on both |
+
+Things to weigh:
+* At 2M steps plain PPO never succeeded on MultiRoom (diagnosis v2, 1M steps); bonuses may also stay at zero
+  success, so the full MultiRoom grid could give AUC ≈ 0 everywhere and choose nothing. Exploration metrics
+  (distinct states) would still be informative.
+* Tuning on one environment and applying the values to the others is common practice, but the best
+  coefficient can depend on the environment (MultiRoom episodes are short and the rooms are many). Option 2
+  is the cheap check for that.
+* Time is the main cost: the final runs already need ~40–50 h.
+
+---
+
 ## How to add an entry
 
 Copy the structure above: date and title, the script or command, where the data and plots are,
