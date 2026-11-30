@@ -1,0 +1,32 @@
+{
+  "run": "diagnosis_v3\\runs\\rnd_norm\\doorkey__rnd__tv-none__s1__norm-pixel",
+  "env": "doorkey",
+  "method": "rnd",
+  "tv": "none",
+  "episodes": 20,
+  "policy": "stochastic",
+  "success_rate": 0.0,
+  "return_mean": 0.0,
+  "length_mean": 640.0,
+  "distinct_states_mean": 42.05,
+  "noop_frac_mean": 0.664609375,
+  "effective_toggles_mean": 0.25,
+  "action_frac": {
+    "left": 0.1246875,
+    "right": 0.1425,
+    "forward": 0.073046875,
+    "pickup": 0.203515625,
+    "drop": 0.118984375,
+    "toggle": 0.109140625,
+    "done": 0.228125
+  },
+  "int_reward_by_action": {
+    "left": 0.0026552897019938796,
+    "right": 0.0023772642412439923,
+    "forward": 0.0016096572674945354,
+    "pickup": 0.00392102858397105,
+    "drop": 0.003604964141792649,
+    "toggle": 0.002724955814098739,
+    "done": 0.003953352907480359
+  }
+}

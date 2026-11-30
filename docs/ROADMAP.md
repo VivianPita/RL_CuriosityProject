@@ -10,9 +10,9 @@ are rough. Steps 6–7 can be split across the laptop, Colab and other members' 
 | # | Step | Kind | Script / command | Output | Time | Status |
 |---|------|------|------------------|--------|------|--------|
 | 0 | Code, tests, sanity check, smoke test, diagnoses v1–v2, scaling fixes | preparation | — | `results/sanity`, `results/smoke`, `diagnosis/`, `diagnosis_v2/` | — | ✅ done |
-| 1 | **ICM forward-model learning rate** (does ICM stop spinning in place?) | diagnosis | `scripts/diagnose_v3_windows.bat` (group `icm_lr`) | `diagnosis_v3/` | ~1 h 40 | ⏳ ready to run |
-| 2 | **RND observation normalisation**: per pixel (paper) vs per channel | diagnosis | same script (group `rnd_norm`) | `diagnosis_v3/` | ~1 h | ⏳ ready to run |
-| 3 | **Freeze the code**: pick ICM `bonus_lr` and RND normalisation from steps 1–2; from here on no change to the methods | decision | — | tag `v1.0-frozen` in git | — | to do |
+| 1 | **ICM forward-model learning rate** (does ICM stop spinning in place?) | diagnosis | `scripts/diagnose_v3_windows.bat` (group `icm_lr`) | `diagnosis_v3/` | ~1 h 40 | ✅ done: no — keep `bonus_lr = 1e-4`, report spinning |
+| 2 | **RND observation normalisation**: per pixel (paper) vs per channel | diagnosis | same script (group `rnd_norm`) | `diagnosis_v3/` | ~1 h | ✅ done: keep per-pixel (paper), report idling |
+| 3 | **Freeze the code**: pick ICM `bonus_lr` and RND normalisation from steps 1–2; from here on no change to the methods | decision | — | tag `v1.0-frozen` in git | — | ⏳ next (pending: keep Count? pilot environments) |
 | 4 | **Pilot**: tune `int_coef` per method, ≥3 seeds, DoorKey-8x8 (and possibly MultiRoom-N4-S5) | tuning | `python -m curiosity.sweep --group pilot` | `runs/pilot/` | ~9 h | to do |
 | 5 | **Fix the coefficients** chosen by the pilot as defaults (`DEFAULT_INT_COEF`) | decision | — | commit | — | to do |
 | 6 | **Core**: 3 environments × {none, count, ICM, RND} × 5 seeds | **final** | `--group core` | `runs/core/` | ~30–40 h | to do |

@@ -9,7 +9,7 @@ Raw data for every entry is in the repo (paths given below).
 | Week | Plan | Status |
 |------|------|--------|
 | 1 | Infrastructure, PPO, throughput | ✅ code + tests · ✅ sanity check (PPO solves DoorKey-5x5) |
-| 2 | ICM, RND, Count, noisy TV | ✅ code + tests · ✅ smoke test · ✅ diagnosis · ✅ fixes · ✅ diagnosis v2 · ⏳ **diagnosis v3: ICM learning rate + RND normalisation** (roadmap steps 1–2) |
+| 2 | ICM, RND, Count, noisy TV | ✅ code + tests · ✅ smoke test · ✅ diagnosis · ✅ fixes · ✅ diagnosis v2 · ✅ diagnosis v3 · ⏳ **freeze the code, then pilot** (roadmap steps 3–4) |
 | 3 | Pilot: tune `int_coef` on DoorKey | to do (after the diagnosis) |
 | 4–5 | Core runs, noisy TV, ICM-pixels | to do |
 | 6 | Report, demo | to do |
@@ -233,7 +233,7 @@ All 22 tests passed; all 8 runs finished.
 
 ---
 
-## 2026-11-30 — Decisions after diagnosis v2; diagnosis v3 — to run
+## 2026-11-30 — Decisions after diagnosis v2; diagnosis v3
 
 Roadmap written down in [ROADMAP.md](ROADMAP.md) (8 steps from here to the report).
 
@@ -271,7 +271,38 @@ With one seed a method's effect cannot be told from luck; with two, a disagreeme
 95% t-interval is very wide (t ≈ 12.7 for n = 2, ≈ 4.3 for n = 3). Three seeds is the compromise for diagnoses
 and the pilot; the final runs use five.
 
-Results: *to be added when the run finishes.*
+### Results (3 seeds per setting, 1M steps; all 24 tests passed, all 15 runs finished)
+
+![diagnosis v3](../diagnosis_v3/results/diagnosis_v3_overview.png)
+
+Per-seed numbers: `diagnosis_v3/results/per_seed_table.csv` (end of training = last 10% of steps).
+
+| setting | turning actions (end) | no-op steps (end) | distinct states / episode (end) | final success (per seed) | AUC (mean) |
+|---------|----------------------|-------------------|---------------------------------|--------------------------|------------|
+| ICM, lr 1e-4 | 0.95 / 0.90 / 0.92 | 0.03–0.06 | 19 / 46 / 22 | 0 / 0 / 0 | 0.000 |
+| ICM, lr 3e-4 | 0.92 / 0.90 / 0.93 | 0.04–0.05 | 34 / 36 / 28 | 0 / 0 / 0 | 0.003 |
+| ICM, lr 1e-3 | 0.89 / 0.93 / 0.90 | 0.05–0.07 | 38 / 32 / 40 | 0 / 0 / 0.005 | 0.003 |
+| RND, per pixel | 0.18 / 0.24 / 0.26 | **0.72 / 0.69 / 0.59** | 66 / 35 / 77 | 0.04 / 0 / 0.11 | 0.013 |
+| RND, per channel | 0.14 / 0.34 / 0.36 | **0.81 / 0.08 / 0.56** | 38 / 23 / 61 | 0 / **1.00** / 0 | 0.103 |
+
+(The "max success = 1.0" values in the raw table at the very start of some runs are an artefact of a
+window with only one finished episode; they are ignored.)
+
+### Decisions (applying the rules written before the runs)
+
+* **ICM: no learning rate fixes spinning.** At every learning rate and in every seed, 89–95% of actions at the
+  end of training are turns (threshold was < 0.6). A faster forward model does not make the rotation
+  predictable enough. → **ICM keeps `bonus_lr = 1e-4`; spinning is reported as a result.**
+* **RND: per-channel normalisation is not adopted.** The no-op fraction dropped clearly in only 1 of 3 seeds
+  (seed 1: 0.69 → 0.08), it was similar in seed 2 (0.59 → 0.56) and worse in seed 0 (0.72 → 0.81); distinct
+  states per episode went *down* in all three. The rule required 2 of 3. → **RND keeps the paper's per-pixel
+  normalisation; the idle behaviour is reported.**
+* Note for the report: the one per-channel seed that stopped idling also **solved DoorKey-8x8** (success 1.0
+  from ~750k steps, AUC 0.29), which is why the mean AUC differs so much (0.103 vs 0.013). With 1 seed out of 3
+  this cannot be separated from luck (plain PPO also solves DoorKey in some runs and not in others), so it does
+  not change the decision; it is worth mentioning as an observation.
+
+Both decisions keep the defaults already in the code, so **no code change is needed before the freeze**.
 
 ---
 
