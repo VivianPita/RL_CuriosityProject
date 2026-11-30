@@ -30,7 +30,7 @@ def test_count_bonus():
     assert np.allclose(r, [1.0, 1 / np.sqrt(2), 1.0])
 
 
-@pytest.mark.parametrize("cls", [ICM, ICMPixels, RND])
+@pytest.mark.parametrize("cls", [ICMPixels, RND])
 def test_learned_bonus_decreases_on_repeated_batch(cls):
     torch.manual_seed(0)
     bonus = cls(SHAPE, A) if cls is not RND else RND(SHAPE, A, lr=1e-3)
@@ -43,6 +43,27 @@ def test_learned_bonus_decreases_on_repeated_batch(cls):
         bonus.update(obs, act, nxt)
     r1 = bonus.compute(obs, act, nxt, np.zeros(B, dtype=np.int64))
     assert r1.mean() < r0.mean()
+
+
+def test_icm_components_learn():
+    """ICM's raw error is measured in features that keep moving while the inverse
+    model trains, so it need not decrease. Test the two parts separately."""
+    obs, act, nxt = _batch()
+    keys = np.zeros(B, dtype=np.int64)
+    # forward model only (beta=1: no inverse loss, encoder frozen) -> error must drop
+    torch.manual_seed(0)
+    fwd = ICM(SHAPE, A, beta=1.0, lr=1e-3)
+    r0 = fwd.compute(obs, act, nxt, keys)
+    for _ in range(50):
+        fwd.update(obs, act, nxt)
+    assert fwd.compute(obs, act, nxt, keys).mean() < r0.mean()
+    # inverse model only (beta=0) -> inverse loss must drop
+    torch.manual_seed(0)
+    inv = ICM(SHAPE, A, beta=0.0, lr=1e-3)
+    first = inv.update(obs, act, nxt)["icm_inv_loss"]
+    for _ in range(50):
+        last = inv.update(obs, act, nxt)["icm_inv_loss"]
+    assert last < first
 
 
 def test_gae_nonepisodic_ignores_dones():
