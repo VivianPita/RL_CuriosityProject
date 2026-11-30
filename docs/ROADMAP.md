@@ -12,9 +12,9 @@ are rough. Steps 6–7 can be split across the laptop, Colab and other members' 
 | 0 | Code, tests, sanity check, smoke test, diagnoses v1–v2, scaling fixes | preparation | — | `results/sanity`, `results/smoke`, `diagnosis/`, `diagnosis_v2/` | — | ✅ done |
 | 1 | **ICM forward-model learning rate** (does ICM stop spinning in place?) | diagnosis | `scripts/diagnose_v3_windows.bat` (group `icm_lr`) | `diagnosis_v3/` | ~1 h 40 | ✅ done: no — keep `bonus_lr = 1e-4`, report spinning |
 | 2 | **RND observation normalisation**: per pixel (paper) vs per channel | diagnosis | same script (group `rnd_norm`) | `diagnosis_v3/` | ~1 h | ✅ done: keep per-pixel (paper), report idling |
-| 3 | **Freeze the code**: pick ICM `bonus_lr` and RND normalisation from steps 1–2; from here on no change to the methods | decision | — | tag `v1.0-frozen` in git | — | ⏳ next — waiting for two decisions, see "Open decisions before the freeze and the pilot" in the project log |
-| 4 | **Pilot**: tune `int_coef` per method, ≥3 seeds, DoorKey-8x8 (and possibly MultiRoom-N4-S5) | tuning | `python -m curiosity.sweep --group pilot` | `runs/pilot/` | ~9 h | to do |
-| 5 | **Fix the coefficients** chosen by the pilot as defaults (`DEFAULT_INT_COEF`) | decision | — | commit | — | to do |
+| 3 | **Freeze the code**: pick ICM `bonus_lr` and RND normalisation from steps 1–2; from here on no change to the methods | decision | — | tag `v1.0-frozen` in git | — | ✅ done (Count kept as ideal reference; pilot option 2) |
+| 4 | **Pilot**: tune `int_coef` per bonus, 3 seeds: full grid on DoorKey-8x8, then the 2 best values per bonus checked on MultiRoom-N4-S5 | tuning | `scripts/pilot_windows.bat` (groups `pilot`, `pilot_mr` + `curiosity.pilot_select`) | `runs/pilot/`, `results/pilot/` | ~14 h | ⏳ ready to run |
+| 5 | **Fix the coefficients** chosen by the pilot as defaults (`DEFAULT_INT_COEF`, printed by `pilot_select --final`) | decision | — | commit + tag `v1.1-final-config` | — | to do |
 | 6 | **Core**: 3 environments × {none, count, ICM, RND} × 5 seeds | **final** | `--group core` | `runs/core/` | ~30–40 h | to do |
 | 7 | **Noisy TV + ICM-pixels**: DoorKey with the noisy TV, all methods + ICM-pixels, 5 seeds | **final** | `--group noisy`, `--group pixels` | `runs/noisy/`, `runs/pixels/` | ~10 h | to do |
 | 8 | **Analysis, report, demo** | final | `python -m curiosity.analyze --runs-root runs --out results` | `results/` | — | to do |
@@ -44,5 +44,8 @@ same tuning effort.
 * **Step 2 (RND):** per-channel normalisation is adopted if, in at least 2 of 3 seeds, the no-op fraction drops
   clearly (now ~0.8) and distinct states per episode go up compared with per-pixel. Otherwise RND keeps the
   paper's per-pixel normalisation and the idle behaviour is reported.
-* **Step 4 (pilot):** for each method, the `int_coef` with the highest mean area under the success curve over
-  the seeds; ties broken by more distinct states per episode.
+* **Step 4 (pilot), DoorKey stage:** for each bonus, rank `int_coef` by mean area under the success curve over the
+  3 seeds; values within 0.01 are tied and the one with more distinct states per episode wins. The 2 best go on.
+* **Step 4 (pilot), MultiRoom stage:** between the 2 candidates, the higher mean MultiRoom AUC wins; if within
+  0.01 (e.g. both ≈ 0), more distinct states per episode on MultiRoom (≥ 5% difference); otherwise the DoorKey
+  winner is kept. ICM-pixels uses ICM's value. All of this is implemented in `curiosity/pilot_select.py`.

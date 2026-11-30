@@ -16,3 +16,4 @@ runs_smoke/
 diagnose_log.txt
 diagnose_v2_log.txt
 diagnose_v3_log.txt
+pilot_log.txt

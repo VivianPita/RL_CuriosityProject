@@ -9,7 +9,7 @@ Raw data for every entry is in the repo (paths given below).
 | Week | Plan | Status |
 |------|------|--------|
 | 1 | Infrastructure, PPO, throughput | ✅ code + tests · ✅ sanity check (PPO solves DoorKey-5x5) |
-| 2 | ICM, RND, Count, noisy TV | ✅ code + tests · ✅ smoke test · ✅ diagnosis · ✅ fixes · ✅ diagnosis v2 · ✅ diagnosis v3 · ⏳ **freeze the code, then pilot** (roadmap steps 3–4) |
+| 2 | ICM, RND, Count, noisy TV | ✅ code + tests · ✅ smoke test · ✅ diagnosis · ✅ fixes · ✅ diagnosis v2 · ✅ diagnosis v3 · ✅ code frozen (`v1.0-frozen`) · ⏳ **pilot** (roadmap step 4) |
 | 3 | Pilot: tune `int_coef` on DoorKey | to do (after the diagnosis) |
 | 4–5 | Core runs, noisy TV, ICM-pixels | to do |
 | 6 | Report, demo | to do |
@@ -308,7 +308,7 @@ Both decisions keep the defaults already in the code, so **no code change is nee
 
 ## 2026-11-30 — Open decisions before the freeze and the pilot
 
-Two choices are left before roadmap step 3 (freeze) and step 4 (pilot). Status: **waiting for the group**.
+Two choices were left before roadmap step 3 (freeze) and step 4 (pilot). **Decided on 2026-11-30, see below.**
 
 ### A. Keep Count in the final experiments?
 
@@ -339,6 +339,45 @@ Things to weigh:
   coefficient can depend on the environment (MultiRoom episodes are short and the rooms are many). Option 2
   is the cheap check for that.
 * Time is the main cost: the final runs already need ~40–50 h.
+
+### Decisions
+
+* **A — Count is kept**, presented in the report as an **ideal reference**, not as a studied method. Reasons:
+  1. It measures novelty exactly (on the true state), which ICM and RND can only approximate from pixels.
+     This separates two explanations when ICM/RND fail: a bad *approximation of novelty* (Count works, they do
+     not) or a limit of bonus-driven exploration in general (everything fails).
+  2. With the noisy TV, Count on the true state is immune by construction while `count-obs` (exact pixel
+     frames) is fooled: the pair isolates the mechanism "the TV fools any pixel-based novelty measure".
+  3. So far it is the only bonus that explores well (~100–130 distinct states per episode vs 20–45).
+  4. Cheap to run (no networks). Caveat for the report: it uses privileged information (the true state).
+* **B — Pilot option 2**: full grid on DoorKey-8x8 + a reduced check on MultiRoom-N4-S5 (~14 h).
+
+---
+
+## 2026-11-30 — Code frozen (`v1.0-frozen`) and pilot ready
+
+Roadmap step 3. The methods (PPO, Count, ICM, ICM-pixels, RND, the noisy TV, the analysis) are frozen at git
+tag **`v1.0-frozen`**. From here on only configuration changes: the `int_coef` values chosen by the pilot
+(step 5). Settings fixed by the diagnoses: ICM `bonus_lr = 1e-4` with L2-normalised features; RND per-pixel
+normalisation (paper); intrinsic rewards normalised with an EMA of the std (decay 0.95).
+
+### Pilot (roadmap step 4) — to run
+
+`scripts/pilot_windows.bat` (~14 h, restartable) · data: `runs/pilot/` · plots: `results/pilot/` ·
+choices: `runs/pilot/pilot_choice.json`, `runs/pilot/final_choice.json`
+
+1. **DoorKey-8x8**, 2M steps, 3 seeds: Count {0.001, 0.003, 0.01, 0.03}, ICM {0.05, 0.1, 0.3, 1.0},
+   RND {0.05, 0.1, 0.3, 1.0}, plain PPO (39 runs).
+2. `python -m curiosity.pilot_select` ranks each bonus's values by mean AUC over seeds (ties within 0.01 broken
+   by more distinct states per episode) and keeps the **2 best**.
+3. **MultiRoom-N4-S5**, 2M steps, 3 seeds: those 2 values per bonus + plain PPO (21 runs).
+4. `python -m curiosity.pilot_select --final` picks one value per bonus: higher MultiRoom AUC; if tied within
+   0.01 (e.g. both ≈ 0), more distinct states per episode on MultiRoom (≥ 5% difference); otherwise the DoorKey
+   winner. It prints the `DEFAULT_INT_COEF` line for step 5.
+
+ICM-pixels is not in the pilot (it is an ablation of ICM): it uses ICM's coefficient.
+
+Results: *to be added when the run finishes.*
 
 ---
 

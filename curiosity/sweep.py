@@ -1,7 +1,9 @@
 """Experiment matrix from the project plan, and a simple runner.
 
 Groups
-  pilot  : DoorKey-8x8, 2 seeds, sweep of int_coef per method (week 3)
+  pilot  : DoorKey-8x8, 3 seeds, 2M steps, 4 values of int_coef per bonus + plain PPO (roadmap step 4)
+  pilot_mr : MultiRoom-N4-S5, 3 seeds, 2M steps, the 2 best int_coef per bonus from the DoorKey pilot
+           (read from <runs-root>/pilot/pilot_choice.json, written by `python -m curiosity.pilot_select`) + plain PPO
   core   : {DoorKey, MultiRoom, KeyCorridor} x {none, count, icm, rnd} x 5 seeds
   noisy  : DoorKey + local noisy TV x {none, count, count(obs), icm, icm_pixels, rnd} x 5 seeds
   pixels : DoorKey clean x icm_pixels x 5 seeds (clean reference for the ablation)
@@ -49,7 +51,7 @@ def run_name(spec: dict) -> str:
     return name
 
 
-def group_specs(group: str, seeds=None) -> list[dict]:
+def group_specs(group: str, seeds=None, choice=None) -> list[dict]:
     seeds = seeds if seeds is not None else SEEDS
     specs = []
     if group == "sanity":
@@ -72,10 +74,21 @@ def group_specs(group: str, seeds=None) -> list[dict]:
         # moved to smaller coefficients after the 2026-11-30 diagnosis
         grid = {"count": [0.001, 0.003, 0.01, 0.03], "icm": [0.05, 0.1, 0.3, 1.0], "rnd": [0.05, 0.1, 0.3, 1.0]}
         for method, coefs in grid.items():
-            for c, s in itertools.product(coefs, seeds[:2]):
+            for c, s in itertools.product(coefs, seeds[:3]):
                 specs.append({"env": "doorkey", "method": method, "tv": "none", "seed": s, "int_coef": c})
-        for s in seeds[:2]:
-            specs.append({"env": "doorkey", "method": "none", "tv": "none", "seed": s})
+        for s in seeds[:3]:
+            specs.append({"env": "doorkey", "method": "none", "tv": "none", "seed": s, "int_coef": 0.0})
+    elif group == "pilot_mr":
+        if not choice:
+            raise SystemExit("pilot_mr needs <runs-root>/pilot/pilot_choice.json: "
+                             "run `python -m curiosity.pilot_select` after the DoorKey pilot")
+        for method, info in choice.items():
+            for c, s in itertools.product(info["top2"], seeds[:3]):
+                specs.append({"env": "multiroom", "method": method, "tv": "none", "seed": s,
+                              "int_coef": c, "steps": 2_000_000})
+        for s in seeds[:3]:
+            specs.append({"env": "multiroom", "method": "none", "tv": "none", "seed": s, "int_coef": 0.0,
+                          "steps": 2_000_000})
     elif group == "core":
         for env, method, s in itertools.product(["doorkey", "multiroom", "keycorridor"],
                                                 ["none", "count", "icm", "rnd"], seeds):
@@ -91,7 +104,7 @@ def group_specs(group: str, seeds=None) -> list[dict]:
     else:
         raise ValueError(f"unknown group {group!r}")
     for spec in specs:
-        spec["group"] = group
+        spec["group"] = "pilot" if group == "pilot_mr" else group  # one pilot folder and tag for both stages
     return specs
 
 
@@ -114,7 +127,7 @@ def build_command(spec: dict, runs_root: str, steps_scale: float, extra: list[st
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--group", required=True, choices=["sanity", "envcheck", "diagnosis", "icm_lr", "rnd_norm", "pilot", "core", "noisy", "pixels", "all"])
+    p.add_argument("--group", required=True, choices=["sanity", "envcheck", "diagnosis", "icm_lr", "rnd_norm", "pilot", "pilot_mr", "core", "noisy", "pixels", "all"])
     p.add_argument("--runs-root", default="runs")
     p.add_argument("--seeds", type=int, nargs="*", default=None)
     p.add_argument("--only-env", nargs="*", default=None)
@@ -125,7 +138,13 @@ def main(argv=None):
     args, extra = p.parse_known_args(argv)  # unknown flags are forwarded to curiosity.train
 
     groups = ["core", "noisy", "pixels"] if args.group == "all" else [args.group]
-    specs = [s for g in groups for s in group_specs(g, args.seeds)]
+    choice = None
+    choice_path = os.path.join(args.runs_root, "pilot", "pilot_choice.json")
+    if os.path.exists(choice_path):
+        import json
+        with open(choice_path) as f:
+            choice = json.load(f)["methods"]
+    specs = [s for g in groups for s in group_specs(g, args.seeds, choice)]
     if args.only_env:
         specs = [s for s in specs if s["env"] in args.only_env]
     if args.only_method:

@@ -53,7 +53,10 @@ python -m curiosity.train --env doorkey --method rnd --tv local --seed 0
 python -m curiosity.sweep --group sanity            # week 1: PPO must solve DoorKey-5x5
 python -m curiosity.sweep --group envcheck          # PPO alone, 1M steps: do the envs need exploration?
 python -m curiosity.sweep --group diagnosis         # every method on DoorKey, 1M steps, 1 seed
-python -m curiosity.sweep --group pilot             # week 3: int_coef sweep on DoorKey, 2 seeds
+python -m curiosity.sweep --group pilot             # int_coef sweep on DoorKey-8x8, 3 seeds
+python -m curiosity.pilot_select                    # rank the values, keep the 2 best per bonus
+python -m curiosity.sweep --group pilot_mr          # check those 2 on MultiRoom-N4-S5
+python -m curiosity.pilot_select --final            # final int_coef per bonus
 python -m curiosity.sweep --group core  --parallel 2
 python -m curiosity.sweep --group noisy --parallel 2
 python -m curiosity.sweep --group pixels
@@ -103,6 +106,7 @@ Do not run the same group/seed on two machines.
 | `sanity_windows.bat` | week-1 check: PPO alone on DoorKey-5x5, 300k steps | `runs/sanity`, `results/sanity` |
 | `smoke_windows.bat` | every method on DoorKey-8x8, 200k steps, 4 in parallel | `runs_smoke/` (not tracked) |
 | `diagnose_windows.bat` | every method on DoorKey-8x8, 1M steps, then policy inspection (first diagnosis) | `diagnosis/` |
+| `pilot_windows.bat` | roadmap step 4: pilot on DoorKey-8x8 + MultiRoom check, then choice of `int_coef` (~14 h, restartable) | `runs/pilot/`, `results/pilot/` |
 | `diagnose_v3_windows.bat` | roadmap steps 1–2: ICM with three forward-model learning rates, RND with per-pixel vs per-channel normalisation, 3 seeds, 1M steps | `diagnosis_v3/` |
 | `diagnose_v2_windows.bat` | after the fixes: PPO alone on MultiRoom/KeyCorridor (+ harder variants) and every method on DoorKey-8x8, 1M steps, inspection | `diagnosis_v2/` |
 
@@ -146,6 +150,7 @@ curiosity/
   sweep.py     experiment matrix and runner
   analyze.py   aggregation, plots, tables (no torch needed)
   inspect_policy.py  replay a trained agent: actions, heatmap, GIF
+  pilot_select.py    choose int_coef from the pilot runs (rules in docs/ROADMAP.md)
   utils.py     running statistics, GAE
 tests/         pytest suite (includes a tiny end-to-end training of every method)
 scripts/       Windows one-click scripts
