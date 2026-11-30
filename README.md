@@ -16,7 +16,8 @@ All methods share the same PPO learner and differ only in the exploration bonus:
 | `rnd`         | error of a predictor imitating a fixed random network                            |
 
 Environments: `doorkey` (DoorKey-8x8), `multiroom` (MultiRoom-N4-S5), `keycorridor` (KeyCorridorS3R3),
-plus `doorkey5` (DoorKey-5x5) as a sanity check. Observations are egocentric RGB images (56×56×3).
+plus `doorkey5` (DoorKey-5x5) as a sanity check and the harder `multiroom6` (MultiRoom-N6) and
+`keycorridor4` (KeyCorridorS4R3) in case plain PPO solves the main ones. Observations are egocentric RGB images (56×56×3).
 
 ## Noisy TV (`--tv`)
 
@@ -49,6 +50,8 @@ python -m curiosity.train --env doorkey --method rnd --tv local --seed 0
 
 # the experiment matrix from the plan (finished runs are skipped)
 python -m curiosity.sweep --group sanity            # week 1: PPO must solve DoorKey-5x5
+python -m curiosity.sweep --group envcheck          # PPO alone, 1M steps: do the envs need exploration?
+python -m curiosity.sweep --group diagnosis         # every method on DoorKey, 1M steps, 1 seed
 python -m curiosity.sweep --group pilot             # week 3: int_coef sweep on DoorKey, 2 seeds
 python -m curiosity.sweep --group core  --parallel 2
 python -m curiosity.sweep --group noisy --parallel 2
@@ -98,7 +101,8 @@ Do not run the same group/seed on two machines.
 | `setup_windows.bat` | venv, PyTorch with CUDA, requirements, tests | `setup_log.txt` |
 | `sanity_windows.bat` | week-1 check: PPO alone on DoorKey-5x5, 300k steps | `runs/sanity`, `results/sanity` |
 | `smoke_windows.bat` | every method on DoorKey-8x8, 200k steps, 4 in parallel | `runs_smoke/` (not tracked) |
-| `diagnose_windows.bat` | every method on DoorKey-8x8, 1M steps, then policy inspection | `diagnosis/` |
+| `diagnose_windows.bat` | every method on DoorKey-8x8, 1M steps, then policy inspection (first diagnosis) | `diagnosis/` |
+| `diagnose_v2_windows.bat` | after the fixes: PPO alone on MultiRoom/KeyCorridor (+ harder variants) and every method on DoorKey-8x8, 1M steps, inspection | `diagnosis_v2/` |
 
 ## Looking at a trained agent
 
@@ -114,10 +118,15 @@ episode, a GIF of one episode and `summary.json`.
 * PPO (CleanRL-style): 16 envs × 128 steps, 4 epochs, 4 minibatches, clip 0.2, entropy 0.01, LR annealing.
 * Two value heads: extrinsic (episodic) and intrinsic (non-episodic, `--int-episodic` to change);
   advantage = `ext_coef * A_ext + int_coef * A_int`.
-* Intrinsic rewards of ICM / ICM-pixels / RND are divided by the running std of their discounted sum
-  (as in the RND paper); count rewards are left raw (`--norm-int` to override).
+* Intrinsic rewards of ICM / ICM-pixels / RND are divided by the std of their discounted sum, as in the
+  RND paper, but the std is an **exponential moving average** (`--int-norm ema`, `--int-norm-decay 0.95`,
+  memory ≈ 20 PPO updates) instead of a whole-history estimate (`--int-norm rff`). Count rewards are left
+  raw (`--norm-int` to override). Reason: see the 2026-11-30 diagnosis in the project log.
 * ICM features are trained only by the inverse loss; the forward model works on detached features.
-  Loss = `(1-β) L_inv + β L_fwd`, β = 0.2.
+  Loss = `(1-β) L_inv + β L_fwd`, β = 0.2. Features are **L2-normalised** by default
+  (`--icm-feat-norm false` for the original, unbounded features).
+* Provisional intrinsic coefficients (`DEFAULT_INT_COEF`): count 0.01, ICM / ICM-pixels / RND 0.1,
+  to be fixed by the pilot.
 * RND sees the latest frame, normalised per pixel and clipped to [-5, 5].
 * Success and return are measured on training episodes (stochastic policy).
 * The original ICM paper uses A3C; here every method uses PPO, as in Burda et al. 2018.

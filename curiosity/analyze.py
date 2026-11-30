@@ -44,8 +44,11 @@ def load_runs(runs_root: str) -> list[dict]:
         if df.empty:
             continue
         label = cfg["method"] + ("-obs" if cfg["method"] == "count" and cfg.get("count_on") == "obs" else "")
-        if cfg.get("tag") == "pilot":
+        tag = cfg.get("tag", "default")
+        if tag == "pilot":
             label += f"@{cfg['int_coef']}"
+        elif tag not in ("core", "noisy", "pixels", "default"):
+            label += f"[{tag}]"  # keep diagnostic runs apart from the real experiments
         runs.append({"dir": dirpath, "env": cfg["env"], "tv": cfg["tv"], "label": label,
                      "seed": cfg["seed"], "total_steps": cfg["total_steps"],
                      "done": "done.json" in files, "df": df})

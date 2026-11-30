@@ -6,6 +6,9 @@ Groups
   noisy  : DoorKey + local noisy TV x {none, count, count(obs), icm, icm_pixels, rnd} x 5 seeds
   pixels : DoorKey clean x icm_pixels x 5 seeds (clean reference for the ablation)
   sanity : DoorKey-5x5, PPO only, 1 seed (week 1 check)
+  envcheck : PPO only, 1M steps, 1 seed, on MultiRoom-N4-S5, KeyCorridorS3R3 and the harder
+           MultiRoom-N6, KeyCorridorS4R3: do the environments really need exploration?
+  diagnosis: DoorKey-8x8 x {none, count, icm, rnd}, 1M steps, 1 seed (check of the bonus scaling)
 
 Examples
   python -m curiosity.sweep --group core --dry-run
@@ -25,7 +28,8 @@ import sys
 import time
 
 # Initial step budgets per environment: fix them after the week-1 pilot.
-STEPS = {"doorkey5": 300_000, "doorkey": 2_000_000, "multiroom": 5_000_000, "keycorridor": 10_000_000}
+STEPS = {"doorkey5": 300_000, "doorkey": 2_000_000, "multiroom": 5_000_000, "keycorridor": 10_000_000,
+         "multiroom6": 10_000_000, "keycorridor4": 20_000_000}
 SEEDS = [0, 1, 2, 3, 4]
 
 
@@ -43,8 +47,15 @@ def group_specs(group: str, seeds=None) -> list[dict]:
     specs = []
     if group == "sanity":
         specs.append({"env": "doorkey5", "method": "none", "tv": "none", "seed": 0})
+    elif group == "envcheck":
+        for env in ["multiroom", "keycorridor", "multiroom6", "keycorridor4"]:
+            specs.append({"env": env, "method": "none", "tv": "none", "seed": 0, "steps": 1_000_000})
+    elif group == "diagnosis":
+        for method in ["none", "count", "icm", "rnd"]:
+            specs.append({"env": "doorkey", "method": method, "tv": "none", "seed": 0, "steps": 1_000_000})
     elif group == "pilot":
-        grid = {"count": [0.01, 0.05, 0.1, 0.5], "icm": [0.1, 0.5, 1.0, 2.0], "rnd": [0.1, 0.5, 1.0, 2.0]}
+        # moved to smaller coefficients after the 2026-11-30 diagnosis
+        grid = {"count": [0.001, 0.003, 0.01, 0.03], "icm": [0.05, 0.1, 0.3, 1.0], "rnd": [0.05, 0.1, 0.3, 1.0]}
         for method, coefs in grid.items():
             for c, s in itertools.product(coefs, seeds[:2]):
                 specs.append({"env": "doorkey", "method": method, "tv": "none", "seed": s, "int_coef": c})
@@ -73,7 +84,7 @@ def build_command(spec: dict, runs_root: str, steps_scale: float, extra: list[st
     run_dir = os.path.join(runs_root, spec["group"], run_name(spec))
     cmd = [sys.executable, "-m", "curiosity.train",
            "--env", spec["env"], "--method", spec["method"], "--tv", spec["tv"],
-           "--seed", str(spec["seed"]), "--total-steps", str(int(STEPS[spec["env"]] * steps_scale)),
+           "--seed", str(spec["seed"]), "--total-steps", str(int(spec.get("steps", STEPS[spec["env"]]) * steps_scale)),
            "--run-dir", run_dir, "--tag", spec["group"]]
     if "int_coef" in spec:
         cmd += ["--int-coef", str(spec["int_coef"])]
@@ -84,7 +95,7 @@ def build_command(spec: dict, runs_root: str, steps_scale: float, extra: list[st
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--group", required=True, choices=["sanity", "pilot", "core", "noisy", "pixels", "all"])
+    p.add_argument("--group", required=True, choices=["sanity", "envcheck", "diagnosis", "pilot", "core", "noisy", "pixels", "all"])
     p.add_argument("--runs-root", default="runs")
     p.add_argument("--seeds", type=int, nargs="*", default=None)
     p.add_argument("--only-env", nargs="*", default=None)

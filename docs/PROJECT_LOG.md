@@ -9,7 +9,7 @@ Raw data for every entry is in the repo (paths given below).
 | Week | Plan | Status |
 |------|------|--------|
 | 1 | Infrastructure, PPO, throughput | ✅ code + tests · ✅ sanity check (PPO solves DoorKey-5x5) |
-| 2 | ICM, RND, Count, noisy TV | ✅ code + tests · ✅ smoke test · ✅ diagnosis · ⏳ **fixes to the bonus scaling (proposed, not yet applied)** |
+| 2 | ICM, RND, Count, noisy TV | ✅ code + tests · ✅ smoke test · ✅ diagnosis · ✅ fixes applied · ⏳ **diagnosis v2 (fixes + environment check)** |
 | 3 | Pilot: tune `int_coef` on DoorKey | to do (after the diagnosis) |
 | 4–5 | Core runs, noisy TV, ICM-pixels | to do |
 | 6 | Report, demo | to do |
@@ -142,6 +142,39 @@ for reasons that have to do with the scaling and not with the methods.
    MultiRoom-N4-S5 and KeyCorridorS3R3. If PPO solves them too, move to harder variants
    (e.g. MultiRoom-N6, KeyCorridorS4R3), otherwise the core comparison cannot show what the bonuses add.
 5. Then re-run this diagnosis with the fixes (same script) and compare with the table above.
+
+---
+
+## 2026-11-30 — Fixes to the bonus scaling
+
+Code changes, following the diagnosis above. Nothing re-run yet: see "Diagnosis v2" below.
+
+| # | Change | Where | Why |
+|---|--------|-------|-----|
+| 1 | Intrinsic rewards normalised with an **exponential moving average** of the std of their discounted sum (`--int-norm ema`, decay 0.95, memory ≈ 20 PPO updates ≈ 40k steps). The old whole-history estimate is still available with `--int-norm rff`. | `utils.EMAMeanStd`, `train.py` | The whole-history std kept the huge errors of the first rollouts, so the normalised bonus shrank to ≈0.0002–0.002 per step and became weaker than the extrinsic noise. |
+| 2 | **ICM features L2-normalised** (unit length) by default; `--icm-feat-norm false` restores the original unbounded features. | `bonuses.ICM.features` | Unbounded features grew while the inverse model trained, so the raw bonus drifted into the hundreds–thousands. **Deviation from Pathak et al. 2017, to be stated in the report.** |
+| 3 | **Lower provisional coefficients**: count 0.1 → 0.01, ICM / ICM-pixels / RND 0.5 → 0.1. | `train.DEFAULT_INT_COEF` | Count's weighted advantage was 5–10× the extrinsic one; ICM/RND collapsed while the bonus was large. |
+| 4 | **Pilot grid moved down**: count {0.001, 0.003, 0.01, 0.03}, ICM and RND {0.05, 0.1, 0.3, 1.0}. | `sweep.py`, group `pilot` | Same reason; the old grid started where things already broke. |
+| 5 | **Harder environment variants** available: `multiroom6` (MultiRoom-N6), `keycorridor4` (KeyCorridorS4R3), and an `envcheck` sweep group (plain PPO, 1M steps). | `envs.ENV_IDS`, `sweep.py` | Plain PPO solved DoorKey-8x8; we must check whether MultiRoom-N4-S5 and KeyCorridorS3R3 really need exploration. |
+| 6 | Diagnostic runs are labelled by their tag in the analysis (e.g. `none[envcheck]`) and kept in `diagnosis*/` folders. | `analyze.py` | So they never get pooled with the real experiments in `runs/`. |
+| 7 | New tests: ICM features have unit length; the EMA normaliser forgets an early large scale. | `tests/test_bonuses.py` | |
+
+---
+
+## 2026-11-30 — Diagnosis v2 (fixes + environment check) — to run
+
+`scripts/diagnose_v2_windows.bat` · data: `diagnosis_v2/runs/` · plots: `diagnosis_v2/results/`
+
+1. **envcheck**: plain PPO, 1M steps, 1 seed on MultiRoom-N4-S5, KeyCorridorS3R3, MultiRoom-N6, KeyCorridorS4R3.
+   Decision rule: an environment is useful for the core comparison only if plain PPO is clearly *not*
+   solving it at 1M steps (success well below 1, no rising trend). If it is solved, replace it with the
+   harder variant.
+2. **diagnosis**: none / count / ICM / RND on DoorKey-8x8, 1M steps, 1 seed, with the fixes and the new
+   default coefficients. Success criteria: no early collapse (forward actions not near 0, no-op fraction
+   not near 1), `adv_int_std / adv_ext_std` staying in a sensible range instead of falling below 1, and
+   success not worse than the first diagnosis. Compare with the table of the first diagnosis.
+
+Results: *to be added when the run finishes.*
 
 ---
 

@@ -31,6 +31,9 @@ ENV_IDS = {
     "keycorridor": "MiniGrid-KeyCorridorS3R3-v0",
     # small sanity-check environment (PPO alone solves it quickly)
     "doorkey5": "MiniGrid-DoorKey-5x5-v0",
+    # harder variants, in case PPO alone solves the main ones (see docs/PROJECT_LOG.md)
+    "multiroom6": "MiniGrid-MultiRoom-N6-v0",
+    "keycorridor4": "MiniGrid-KeyCorridorS4R3-v0",
 }
 
 TV_MODES = ("none", "global", "local", "action")

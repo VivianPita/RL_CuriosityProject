@@ -27,11 +27,12 @@ from torch.distributions import Categorical
 from .bonuses import METHODS, RND, make_bonus
 from .envs import ACTION_NAMES, TV_MODES, make_vec_env, resolve_env_id
 from .models import ActorCritic
-from .utils import RewardForwardFilter, RunningMeanStd, gae
+from .utils import EMAMeanStd, RewardForwardFilter, RunningMeanStd, gae
 
-# Initial intrinsic-reward coefficients. They are only starting points:
-# tune them with the week-3 sweep (`python -m curiosity.sweep --group pilot`).
-DEFAULT_INT_COEF = {"none": 0.0, "count": 0.1, "icm": 0.5, "icm_pixels": 0.5, "rnd": 0.5}
+# Provisional intrinsic-reward coefficients, lowered after the 2026-11-30 diagnosis
+# (count 0.1 and ICM/RND 0.5 made every bonus hurt). Fix them with the pilot sweep
+# (`python -m curiosity.sweep --group pilot`).
+DEFAULT_INT_COEF = {"none": 0.0, "count": 0.01, "icm": 0.1, "icm_pixels": 0.1, "rnd": 0.1}
 
 
 @dataclass
@@ -68,12 +69,15 @@ class Config:
     int_coef: float = -1.0  # <0 -> DEFAULT_INT_COEF[method]
     int_episodic: bool = False
     norm_int: int = -1  # -1 -> on for icm/icm_pixels/rnd, off for count
+    int_norm: str = "ema"  # ema (short memory, default) | rff (whole history, RND paper; the old default)
+    int_norm_decay: float = 0.95  # EMA memory ~ 1 / (1 - decay) PPO updates
     # bonuses
     bonus_lr: float = 1e-4
     icm_beta: float = 0.2
     icm_eta: float = 1.0
     rnd_update_proportion: float = 1.0
     count_on: str = "state"  # state | obs
+    icm_feat_norm: bool = True  # L2-normalise ICM features (False = original paper)
     # logging
     window: int = 100  # episodes in the rolling success/return window
     save_model: bool = True
@@ -86,6 +90,8 @@ class Config:
             raise ValueError(f"--tv must be one of {TV_MODES}")
         if self.int_coef < 0:
             self.int_coef = DEFAULT_INT_COEF[self.method]
+        if self.int_norm not in ("ema", "rff"):
+            raise ValueError("--int-norm must be ema or rff")
         if self.norm_int < 0:
             self.norm_int = int(self.method in ("icm", "icm_pixels", "rnd"))
         if not self.run_dir:
@@ -134,7 +140,8 @@ def train(cfg: Config) -> str:
     agent = ActorCritic(obs_shape, n_actions).to(device)
     optimizer = torch.optim.Adam(agent.parameters(), lr=cfg.lr, eps=1e-5)
     bonus = make_bonus(cfg.method, obs_shape, n_actions, cfg).to(device)
-    int_rff, int_rms = RewardForwardFilter(cfg.gamma_int), RunningMeanStd()
+    int_rff = RewardForwardFilter(cfg.gamma_int)
+    int_rms = EMAMeanStd(cfg.int_norm_decay) if cfg.int_norm == "ema" else RunningMeanStd()
 
     # rollout storage
     obs_buf = torch.zeros((T, N, *obs_shape), dtype=torch.uint8, device=device)
@@ -227,7 +234,7 @@ def train(cfg: Config) -> str:
         if use_int and cfg.norm_int:
             rffs = np.stack([int_rff.update(int_raw[t]) for t in range(T)])
             int_rms.update(rffs.reshape(-1))
-            int_rew = int_raw / np.sqrt(int_rms.var + 1e-8)
+            int_rew = int_raw / np.sqrt(float(int_rms.var) + 1e-8)
 
         # ---------------- advantages ---------------- #
         adv_e, ret_e = gae(rew_buf, vext_buf, last_ve, done_buf, cfg.gamma, cfg.gae_lambda, episodic=True)

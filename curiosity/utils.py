@@ -25,6 +25,34 @@ class RunningMeanStd:
         return {"mean": self.mean, "var": self.var, "count": self.count}
 
 
+class EMAMeanStd:
+    """Mean/variance with exponential forgetting (short memory).
+
+    Each ``update`` with a batch moves the estimates a fraction ``1 - decay``
+    towards the batch statistics, so old batches are forgotten after roughly
+    ``1 / (1 - decay)`` updates. Used to normalise intrinsic rewards, whose
+    scale shrinks quickly as the bonus model learns: a whole-history estimate
+    keeps remembering the huge early values and makes the bonus vanish.
+    """
+
+    def __init__(self, decay: float = 0.95):
+        self.decay = decay
+        self.mean, self.var, self.count = 0.0, 1.0, 0
+
+    def update(self, x: np.ndarray) -> None:
+        x = np.asarray(x, dtype=np.float64)
+        if self.count == 0:
+            self.mean, self.var = float(x.mean()), float(x.var())
+        else:
+            d = self.decay
+            self.mean = d * self.mean + (1 - d) * float(x.mean())
+            self.var = d * self.var + (1 - d) * float(x.var())
+        self.count += 1
+
+    def state_dict(self):
+        return {"mean": self.mean, "var": self.var, "count": self.count, "decay": self.decay}
+
+
 class RewardForwardFilter:
     """Discounted running sum of rewards, used to normalise intrinsic rewards (RND paper)."""
 

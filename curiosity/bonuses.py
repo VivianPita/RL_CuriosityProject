@@ -85,13 +85,18 @@ class ICM(Bonus):
     phi(s_{t+1}) from phi(s_t) and a_t on detached features.
     r_int = eta / 2 * ||f(phi(s_t), a_t) - phi(s_{t+1})||^2.
     Loss = (1 - beta) * L_inverse + beta * L_forward.
+
+    ``feat_norm=True`` L2-normalises phi (unit-length features). Without it the
+    features grow without bound while the inverse model trains, and so does the
+    raw bonus (see docs/PROJECT_LOG.md, diagnosis of 2026-11-30). This is a
+    deviation from the original paper, kept switchable for the report.
     """
 
     learned = True
 
-    def __init__(self, obs_shape, n_actions, feat_dim=256, beta=0.2, eta=1.0, lr=1e-4):
+    def __init__(self, obs_shape, n_actions, feat_dim=256, beta=0.2, eta=1.0, lr=1e-4, feat_norm=True):
         super().__init__()
-        self.n_actions, self.beta, self.eta = n_actions, beta, eta
+        self.n_actions, self.beta, self.eta, self.feat_norm = n_actions, beta, eta, feat_norm
         trunk = conv_trunk(obs_shape[0], act=nn.ELU)
         self.encoder = nn.Sequential(trunk, nn.Linear(trunk_out_dim(trunk, obs_shape), feat_dim))
         self.inverse = nn.Sequential(nn.Linear(2 * feat_dim, 256), nn.ReLU(), nn.Linear(256, n_actions))
@@ -100,8 +105,12 @@ class ICM(Bonus):
         )
         self.opt = torch.optim.Adam(self.parameters(), lr=lr)
 
+    def features(self, obs):
+        phi = self.encoder(to_float(obs))
+        return F.normalize(phi, dim=1) if self.feat_norm else phi
+
     def _forward_error(self, obs, actions, next_obs):
-        phi, phi_next = self.encoder(to_float(obs)), self.encoder(to_float(next_obs))
+        phi, phi_next = self.features(obs), self.features(next_obs)
         a = F.one_hot(actions.long(), self.n_actions).float()
         pred = self.forward_model(torch.cat([phi.detach(), a], dim=1))
         err = 0.5 * (pred - phi_next.detach()).pow(2).sum(dim=1)
@@ -235,7 +244,8 @@ def make_bonus(method: str, obs_shape, n_actions, cfg) -> Bonus:
     if method == "count":
         return CountBonus(count_on=cfg.count_on)
     if method == "icm":
-        return ICM(obs_shape, n_actions, beta=cfg.icm_beta, eta=cfg.icm_eta, lr=cfg.bonus_lr)
+        return ICM(obs_shape, n_actions, beta=cfg.icm_beta, eta=cfg.icm_eta, lr=cfg.bonus_lr,
+                   feat_norm=bool(getattr(cfg, "icm_feat_norm", False)))
     if method == "icm_pixels":
         return ICMPixels(obs_shape, n_actions, eta=cfg.icm_eta, lr=cfg.bonus_lr)
     if method == "rnd":

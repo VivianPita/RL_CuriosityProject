@@ -5,7 +5,7 @@ torch = pytest.importorskip("torch")
 
 from curiosity.bonuses import ICM, RND, CountBonus, ICMPixels  # noqa: E402
 from curiosity.models import ActorCritic  # noqa: E402
-from curiosity.utils import gae  # noqa: E402
+from curiosity.utils import EMAMeanStd, gae  # noqa: E402
 
 SHAPE, A, B = (3, 56, 56), 7, 64
 
@@ -73,3 +73,17 @@ def test_gae_nonepisodic_ignores_dones():
     adv_e, _ = gae(r, v, np.zeros(1, np.float32), d, 0.9, 1.0, episodic=True)
     adv_n, _ = gae(r, v, np.zeros(1, np.float32), d, 0.9, 1.0, episodic=False)
     assert np.isclose(adv_e[0, 0], 1 + 0.9) and np.isclose(adv_n[0, 0], 1 + 0.9 + 0.81)
+
+
+def test_icm_features_are_unit_length():
+    icm = ICM(SHAPE, A, feat_norm=True)
+    phi = icm.features(_batch()[0])
+    assert torch.allclose(phi.norm(dim=1), torch.ones(B), atol=1e-5)
+
+
+def test_ema_forgets_early_scale():
+    ema = EMAMeanStd(decay=0.9)
+    ema.update(np.random.normal(0, 100, 1000))  # huge early values
+    for _ in range(100):
+        ema.update(np.random.normal(0, 1, 1000))
+    assert 0.5 < np.sqrt(ema.var) < 2.0
