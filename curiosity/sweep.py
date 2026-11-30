@@ -9,6 +9,8 @@ Groups
   envcheck : PPO only, 1M steps, 1 seed, on MultiRoom-N4-S5, KeyCorridorS3R3 and the harder
            MultiRoom-N6, KeyCorridorS4R3: do the environments really need exploration?
   diagnosis: DoorKey-8x8 x {none, count, icm, rnd}, 1M steps, 1 seed (check of the bonus scaling)
+  icm_lr : ICM on DoorKey-8x8 with bonus_lr {1e-4, 3e-4, 1e-3}, 3 seeds, 1M steps: does a faster
+           forward model stop the agent from spinning in place?
 
 Examples
   python -m curiosity.sweep --group core --dry-run
@@ -39,6 +41,8 @@ def run_name(spec: dict) -> str:
         name = name.replace("__count__", "__count-obs__")
     if "int_coef" in spec:
         name += f"__ic{spec['int_coef']}"
+    if "bonus_lr" in spec:
+        name += f"__lr{spec['bonus_lr']:g}"
     return name
 
 
@@ -53,6 +57,10 @@ def group_specs(group: str, seeds=None) -> list[dict]:
     elif group == "diagnosis":
         for method in ["none", "count", "icm", "rnd"]:
             specs.append({"env": "doorkey", "method": method, "tv": "none", "seed": 0, "steps": 1_000_000})
+    elif group == "icm_lr":
+        for lr, s in itertools.product([1e-4, 3e-4, 1e-3], seeds[:3]):
+            specs.append({"env": "doorkey", "method": "icm", "tv": "none", "seed": s, "steps": 1_000_000,
+                          "bonus_lr": lr})
     elif group == "pilot":
         # moved to smaller coefficients after the 2026-11-30 diagnosis
         grid = {"count": [0.001, 0.003, 0.01, 0.03], "icm": [0.05, 0.1, 0.3, 1.0], "rnd": [0.05, 0.1, 0.3, 1.0]}
@@ -90,12 +98,14 @@ def build_command(spec: dict, runs_root: str, steps_scale: float, extra: list[st
         cmd += ["--int-coef", str(spec["int_coef"])]
     if "count_on" in spec:
         cmd += ["--count-on", spec["count_on"]]
+    if "bonus_lr" in spec:
+        cmd += ["--bonus-lr", str(spec["bonus_lr"])]
     return cmd + extra
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--group", required=True, choices=["sanity", "envcheck", "diagnosis", "pilot", "core", "noisy", "pixels", "all"])
+    p.add_argument("--group", required=True, choices=["sanity", "envcheck", "diagnosis", "icm_lr", "pilot", "core", "noisy", "pixels", "all"])
     p.add_argument("--runs-root", default="runs")
     p.add_argument("--seeds", type=int, nargs="*", default=None)
     p.add_argument("--only-env", nargs="*", default=None)

@@ -102,6 +102,7 @@ Do not run the same group/seed on two machines.
 | `sanity_windows.bat` | week-1 check: PPO alone on DoorKey-5x5, 300k steps | `runs/sanity`, `results/sanity` |
 | `smoke_windows.bat` | every method on DoorKey-8x8, 200k steps, 4 in parallel | `runs_smoke/` (not tracked) |
 | `diagnose_windows.bat` | every method on DoorKey-8x8, 1M steps, then policy inspection (first diagnosis) | `diagnosis/` |
+| `icm_lr_windows.bat` | ICM on DoorKey-8x8 with three forward-model learning rates, 3 seeds, 1M steps | `diagnosis_v3/` |
 | `diagnose_v2_windows.bat` | after the fixes: PPO alone on MultiRoom/KeyCorridor (+ harder variants) and every method on DoorKey-8x8, 1M steps, inspection | `diagnosis_v2/` |
 
 ## Looking at a trained agent

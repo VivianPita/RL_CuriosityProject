@@ -9,7 +9,7 @@ Raw data for every entry is in the repo (paths given below).
 | Week | Plan | Status |
 |------|------|--------|
 | 1 | Infrastructure, PPO, throughput | ✅ code + tests · ✅ sanity check (PPO solves DoorKey-5x5) |
-| 2 | ICM, RND, Count, noisy TV | ✅ code + tests · ✅ smoke test · ✅ diagnosis · ✅ fixes · ✅ diagnosis v2 · ⏳ **decide how to handle ICM spinning and RND idling** |
+| 2 | ICM, RND, Count, noisy TV | ✅ code + tests · ✅ smoke test · ✅ diagnosis · ✅ fixes · ✅ diagnosis v2 · ⏳ **ICM learning-rate test** · RND and pilot seeds under discussion |
 | 3 | Pilot: tune `int_coef` on DoorKey | to do (after the diagnosis) |
 | 4–5 | Core runs, noisy TV, ICM-pixels | to do |
 | 6 | Report, demo | to do |
@@ -230,6 +230,26 @@ All 22 tests passed; all 8 runs finished.
   rotation and lose interest.
 * **RND idling**: try per-channel instead of per-pixel observation normalisation (small code change, switchable).
 * **Pilot**: at least 3 seeds per setting, on DoorKey-8x8 *and* MultiRoom-N4-S5.
+
+---
+
+## 2026-11-30 — Decision on ICM spinning; ICM learning-rate test — to run
+
+**Decision (group):** the spinning behaviour of ICM is kept as a **result to report**: it is a concrete case of
+"curiosity getting distracted" by something the agent itself controls (rotating its own view), which is the
+question in the project title. In addition we test whether it is just a matter of the forward model being
+too slow to learn the rotation.
+
+`scripts/icm_lr_windows.bat` · sweep group `icm_lr` · data: `diagnosis_v3/runs/icm_lr/` · plots: `diagnosis_v3/results/`
+
+ICM on DoorKey-8x8, 1M steps, `bonus_lr` ∈ {1e-4 (current), 3e-4, 1e-3}, **3 seeds each** (9 runs, ≈1h40).
+Labels in the analysis: `icm@lr0.0001`, `icm@lr0.0003`, `icm@lr0.001`.
+
+Decision rule, fixed before running: a learning rate "fixes" spinning if, in at least 2 of 3 seeds, the share
+of turning actions at the end of training drops clearly below the ~0.9 of the current setting (say < 0.6) and
+distinct states per episode go up. If none does, ICM stays as it is and spinning goes in the report.
+
+Results: *to be added when the run finishes.*
 
 ---
 
