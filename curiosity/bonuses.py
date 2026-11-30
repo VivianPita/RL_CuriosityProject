@@ -173,18 +173,26 @@ class RND(Bonus):
     """Random Network Distillation (Burda et al. 2018).
 
     A fixed random target network and a trained predictor see the latest
-    frame of s_{t+1}, normalised per pixel and clipped to [-5, 5].
+    frame of s_{t+1}, normalised and clipped to [-5, 5].
     r_int = ||predictor(s') - target(s')||^2 (mean over features).
+
+    ``obs_norm="pixel"`` (default, as in the RND paper) uses one mean/std per
+    pixel; ``obs_norm="channel"`` one per colour channel. In MiniGrid many pixels
+    are almost constant, so per-pixel statistics can blow up small changes
+    (see docs/PROJECT_LOG.md, diagnosis v2).
     """
 
     learned = True
 
-    def __init__(self, obs_shape, n_actions, out_dim=512, lr=1e-4, update_proportion=1.0):
+    def __init__(self, obs_shape, n_actions, out_dim=512, lr=1e-4, update_proportion=1.0, obs_norm="pixel"):
         super().__init__()
         _, h, w = obs_shape
         in_shape = (3, h, w)
+        if obs_norm not in ("pixel", "channel"):
+            raise ValueError(obs_norm)
+        self.obs_norm = obs_norm
         self.update_proportion = update_proportion
-        self.obs_rms = RunningMeanStd(shape=in_shape)
+        self.obs_rms = RunningMeanStd(shape=in_shape if obs_norm == "pixel" else (3,))
 
         t_trunk = conv_trunk(3, act=nn.LeakyReLU)
         self.target = nn.Sequential(t_trunk, layer_init(nn.Linear(trunk_out_dim(t_trunk, in_shape), out_dim)))
@@ -202,7 +210,10 @@ class RND(Bonus):
 
     def update_obs_stats(self, next_obs: torch.Tensor) -> None:
         """Call once per rollout, before ``compute``."""
-        self.obs_rms.update(next_obs[:, -3:].float().cpu().numpy())
+        x = next_obs[:, -3:].float().cpu().numpy()
+        if self.obs_norm == "channel":
+            x = x[:, :, ::2, ::2].transpose(0, 2, 3, 1).reshape(-1, 3)  # pixels as samples (subsampled)
+        self.obs_rms.update(x)
         self._refresh_norm(next_obs.device)
 
     def load_obs_stats(self, state: dict, device) -> None:
@@ -213,6 +224,8 @@ class RND(Bonus):
     def _refresh_norm(self, device) -> None:
         self._mean = torch.as_tensor(self.obs_rms.mean, dtype=torch.float32, device=device)
         self._std = torch.as_tensor(np.sqrt(self.obs_rms.var) + 1e-8, dtype=torch.float32, device=device)
+        if self.obs_norm == "channel":
+            self._mean, self._std = self._mean.view(3, 1, 1), self._std.view(3, 1, 1)
 
     def _norm(self, next_obs):
         return ((next_obs[:, -3:].float() - self._mean) / self._std).clamp(-5.0, 5.0)
@@ -249,5 +262,6 @@ def make_bonus(method: str, obs_shape, n_actions, cfg) -> Bonus:
     if method == "icm_pixels":
         return ICMPixels(obs_shape, n_actions, eta=cfg.icm_eta, lr=cfg.bonus_lr)
     if method == "rnd":
-        return RND(obs_shape, n_actions, lr=cfg.bonus_lr, update_proportion=cfg.rnd_update_proportion)
+        return RND(obs_shape, n_actions, lr=cfg.bonus_lr, update_proportion=cfg.rnd_update_proportion,
+                   obs_norm=getattr(cfg, "rnd_obs_norm", "pixel"))
     raise ValueError(f"unknown method {method!r}; choose from {METHODS}")

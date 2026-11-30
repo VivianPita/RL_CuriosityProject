@@ -9,7 +9,7 @@ Raw data for every entry is in the repo (paths given below).
 | Week | Plan | Status |
 |------|------|--------|
 | 1 | Infrastructure, PPO, throughput | ✅ code + tests · ✅ sanity check (PPO solves DoorKey-5x5) |
-| 2 | ICM, RND, Count, noisy TV | ✅ code + tests · ✅ smoke test · ✅ diagnosis · ✅ fixes · ✅ diagnosis v2 · ⏳ **ICM learning-rate test** · RND and pilot seeds under discussion |
+| 2 | ICM, RND, Count, noisy TV | ✅ code + tests · ✅ smoke test · ✅ diagnosis · ✅ fixes · ✅ diagnosis v2 · ⏳ **diagnosis v3: ICM learning rate + RND normalisation** (roadmap steps 1–2) |
 | 3 | Pilot: tune `int_coef` on DoorKey | to do (after the diagnosis) |
 | 4–5 | Core runs, noisy TV, ICM-pixels | to do |
 | 6 | Report, demo | to do |
@@ -233,14 +233,18 @@ All 22 tests passed; all 8 runs finished.
 
 ---
 
-## 2026-11-30 — Decision on ICM spinning; ICM learning-rate test — to run
+## 2026-11-30 — Decisions after diagnosis v2; diagnosis v3 — to run
+
+Roadmap written down in [ROADMAP.md](ROADMAP.md) (8 steps from here to the report).
 
 **Decision (group):** the spinning behaviour of ICM is kept as a **result to report**: it is a concrete case of
 "curiosity getting distracted" by something the agent itself controls (rotating its own view), which is the
 question in the project title. In addition we test whether it is just a matter of the forward model being
 too slow to learn the rotation.
 
-`scripts/icm_lr_windows.bat` · sweep group `icm_lr` · data: `diagnosis_v3/runs/icm_lr/` · plots: `diagnosis_v3/results/`
+`scripts/diagnose_v3_windows.bat` (runs both tests below) · data: `diagnosis_v3/runs/` · plots: `diagnosis_v3/results/`
+
+### Test 1 — ICM learning rate (roadmap step 1), sweep group `icm_lr`
 
 ICM on DoorKey-8x8, 1M steps, `bonus_lr` ∈ {1e-4 (current), 3e-4, 1e-3}, **3 seeds each** (9 runs, ≈1h40).
 Labels in the analysis: `icm@lr0.0001`, `icm@lr0.0003`, `icm@lr0.001`.
@@ -248,6 +252,24 @@ Labels in the analysis: `icm@lr0.0001`, `icm@lr0.0003`, `icm@lr0.001`.
 Decision rule, fixed before running: a learning rate "fixes" spinning if, in at least 2 of 3 seeds, the share
 of turning actions at the end of training drops clearly below the ~0.9 of the current setting (say < 0.6) and
 distinct states per episode go up. If none does, ICM stays as it is and spinning goes in the report.
+
+### Test 2 — RND observation normalisation (roadmap step 2), sweep group `rnd_norm`
+
+**Decision (group):** test, as a switchable option, whether RND's preference for useless actions comes from
+the per-pixel input normalisation (paper default) rather than from RND itself. New option
+`--rnd-obs-norm pixel|channel` (default `pixel`, unchanged behaviour).
+
+RND on DoorKey-8x8, 1M steps, per-pixel vs per-channel normalisation, 3 seeds each (6 runs, ≈1 h).
+Labels: `rnd@pixel`, `rnd@channel`.
+
+Decision rule, fixed before running: per-channel is adopted if, in at least 2 of 3 seeds, the no-op fraction
+drops clearly (now ~0.8) and distinct states per episode go up compared with per-pixel. Otherwise RND keeps the
+paper's normalisation and the idle behaviour goes in the report.
+
+**Why 3 seeds:** the same PPO configuration solved DoorKey-8x8 at 500k steps in v1 and not within 1M in v2.
+With one seed a method's effect cannot be told from luck; with two, a disagreement has no tie-breaker and the
+95% t-interval is very wide (t ≈ 12.7 for n = 2, ≈ 4.3 for n = 3). Three seeds is the compromise for diagnoses
+and the pilot; the final runs use five.
 
 Results: *to be added when the run finishes.*
 

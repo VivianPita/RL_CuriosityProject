@@ -87,3 +87,13 @@ def test_ema_forgets_early_scale():
     for _ in range(100):
         ema.update(np.random.normal(0, 1, 1000))
     assert 0.5 < np.sqrt(ema.var) < 2.0
+
+
+@pytest.mark.parametrize("norm", ["pixel", "channel"])
+def test_rnd_obs_norm(norm):
+    rnd = RND(SHAPE, A, obs_norm=norm)
+    obs, act, nxt = _batch()
+    rnd.update_obs_stats(nxt)
+    assert rnd._mean.shape == ((3, 56, 56) if norm == "pixel" else (3, 1, 1))
+    r = rnd.compute(obs, act, nxt, np.zeros(B, dtype=np.int64))
+    assert r.shape == (B,) and np.all(np.isfinite(r))

@@ -1,0 +1,48 @@
+# Roadmap
+
+From "the code runs" to the final results. Steps 1–5 prepare the final experiments; steps 6–8 produce the
+results that go into the report. Detailed results of every step are in [PROJECT_LOG.md](PROJECT_LOG.md).
+
+Time estimates are for the group laptop (i5-12500H + RTX 3050, ~2,350 steps/s with 4 runs in parallel) and
+are rough. Steps 6–7 can be split across the laptop, Colab and other members' machines (see
+"Sharing results through git" in the README).
+
+| # | Step | Kind | Script / command | Output | Time | Status |
+|---|------|------|------------------|--------|------|--------|
+| 0 | Code, tests, sanity check, smoke test, diagnoses v1–v2, scaling fixes | preparation | — | `results/sanity`, `results/smoke`, `diagnosis/`, `diagnosis_v2/` | — | ✅ done |
+| 1 | **ICM forward-model learning rate** (does ICM stop spinning in place?) | diagnosis | `scripts/diagnose_v3_windows.bat` (group `icm_lr`) | `diagnosis_v3/` | ~1 h 40 | ⏳ ready to run |
+| 2 | **RND observation normalisation**: per pixel (paper) vs per channel | diagnosis | same script (group `rnd_norm`) | `diagnosis_v3/` | ~1 h | ⏳ ready to run |
+| 3 | **Freeze the code**: pick ICM `bonus_lr` and RND normalisation from steps 1–2; from here on no change to the methods | decision | — | tag `v1.0-frozen` in git | — | to do |
+| 4 | **Pilot**: tune `int_coef` per method, ≥3 seeds, DoorKey-8x8 (and possibly MultiRoom-N4-S5) | tuning | `python -m curiosity.sweep --group pilot` | `runs/pilot/` | ~9 h | to do |
+| 5 | **Fix the coefficients** chosen by the pilot as defaults (`DEFAULT_INT_COEF`) | decision | — | commit | — | to do |
+| 6 | **Core**: 3 environments × {none, count, ICM, RND} × 5 seeds | **final** | `--group core` | `runs/core/` | ~30–40 h | to do |
+| 7 | **Noisy TV + ICM-pixels**: DoorKey with the noisy TV, all methods + ICM-pixels, 5 seeds | **final** | `--group noisy`, `--group pixels` | `runs/noisy/`, `runs/pixels/` | ~10 h | to do |
+| 8 | **Analysis, report, demo** | final | `python -m curiosity.analyze --runs-root runs --out results` | `results/` | — | to do |
+
+## Why steps 1–5 come first
+
+The final runs compare methods; that comparison is only fair if each method works as intended and gets the
+same tuning effort.
+
+* **Steps 1–2 are debugging, not tuning.** They check that ICM and RND do what the papers describe in our
+  setting. Each test is switchable (`--bonus-lr`, `--rnd-obs-norm`), and the decision rule is written in the
+  project log *before* the results come in. A deviation from the original paper is adopted only if the test
+  clearly supports it, and is stated in the report.
+* **Step 3 freezes the code** so that every final run uses the same version of every method.
+* **Step 4 is the real tuning.** Every method gets the same budget (4 values of `int_coef`, same seeds, same
+  steps). Tuning happens only on the pilot runs, never on the final ones: the coefficients are fixed before
+  step 6 starts, so the final numbers are not tuned on themselves.
+* **Several seeds everywhere from step 1 on.** The same PPO configuration solved DoorKey-8x8 at 500k steps in
+  one run and not within 1M in another (diagnosis v2), so one seed cannot tell a method's effect from luck.
+  Diagnoses and pilot use 3 seeds; the final runs use 5.
+
+## Decision rules (written before the results)
+
+* **Step 1 (ICM):** a learning rate fixes spinning if, in at least 2 of 3 seeds, the share of turning actions
+  at the end of training drops below ~0.6 (now ~0.9) and distinct states per episode go up. Otherwise ICM stays
+  at `bonus_lr = 1e-4` and spinning is reported as a result.
+* **Step 2 (RND):** per-channel normalisation is adopted if, in at least 2 of 3 seeds, the no-op fraction drops
+  clearly (now ~0.8) and distinct states per episode go up compared with per-pixel. Otherwise RND keeps the
+  paper's per-pixel normalisation and the idle behaviour is reported.
+* **Step 4 (pilot):** for each method, the `int_coef` with the highest mean area under the success curve over
+  the seeds; ties broken by more distinct states per episode.

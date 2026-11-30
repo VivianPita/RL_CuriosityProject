@@ -76,6 +76,7 @@ class Config:
     icm_beta: float = 0.2
     icm_eta: float = 1.0
     rnd_update_proportion: float = 1.0
+    rnd_obs_norm: str = "pixel"  # pixel (RND paper) | channel
     count_on: str = "state"  # state | obs
     icm_feat_norm: bool = True  # L2-normalise ICM features (False = original paper)
     # logging

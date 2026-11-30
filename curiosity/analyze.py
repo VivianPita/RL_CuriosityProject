@@ -49,6 +49,8 @@ def load_runs(runs_root: str) -> list[dict]:
             label += f"@{cfg['int_coef']}"
         elif tag == "icm_lr":
             label += f"@lr{cfg['bonus_lr']:g}"
+        elif tag == "rnd_norm":
+            label += f"@{cfg.get('rnd_obs_norm', 'pixel')}"
         elif tag not in ("core", "noisy", "pixels", "default"):
             label += f"[{tag}]"  # keep diagnostic runs apart from the real experiments
         runs.append({"dir": dirpath, "env": cfg["env"], "tv": cfg["tv"], "label": label,

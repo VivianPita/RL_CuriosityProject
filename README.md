@@ -3,7 +3,7 @@
 Intrinsic motivation with **ICM** (Pathak et al. 2017, [arXiv:1705.05363](https://arxiv.org/abs/1705.05363))
 and **RND** (Burda et al. 2018) on sparse-reward MiniGrid, with a **noisy-TV** distractor test.
 
-**Project log with all results so far: [`docs/PROJECT_LOG.md`](docs/PROJECT_LOG.md).**
+**Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md) · project log with all results so far: [`docs/PROJECT_LOG.md`](docs/PROJECT_LOG.md).**
 
 All methods share the same PPO learner and differ only in the exploration bonus:
 
@@ -102,7 +102,7 @@ Do not run the same group/seed on two machines.
 | `sanity_windows.bat` | week-1 check: PPO alone on DoorKey-5x5, 300k steps | `runs/sanity`, `results/sanity` |
 | `smoke_windows.bat` | every method on DoorKey-8x8, 200k steps, 4 in parallel | `runs_smoke/` (not tracked) |
 | `diagnose_windows.bat` | every method on DoorKey-8x8, 1M steps, then policy inspection (first diagnosis) | `diagnosis/` |
-| `icm_lr_windows.bat` | ICM on DoorKey-8x8 with three forward-model learning rates, 3 seeds, 1M steps | `diagnosis_v3/` |
+| `diagnose_v3_windows.bat` | roadmap steps 1–2: ICM with three forward-model learning rates, RND with per-pixel vs per-channel normalisation, 3 seeds, 1M steps | `diagnosis_v3/` |
 | `diagnose_v2_windows.bat` | after the fixes: PPO alone on MultiRoom/KeyCorridor (+ harder variants) and every method on DoorKey-8x8, 1M steps, inspection | `diagnosis_v2/` |
 
 ## Looking at a trained agent
@@ -126,6 +126,8 @@ episode, a GIF of one episode and `summary.json`.
 * ICM features are trained only by the inverse loss; the forward model works on detached features.
   Loss = `(1-β) L_inv + β L_fwd`, β = 0.2. Features are **L2-normalised** by default
   (`--icm-feat-norm false` for the original, unbounded features).
+* RND observation normalisation: per pixel (`--rnd-obs-norm pixel`, as in the paper, default) or per
+  colour channel (`--rnd-obs-norm channel`).
 * Provisional intrinsic coefficients (`DEFAULT_INT_COEF`): count 0.01, ICM / ICM-pixels / RND 0.1,
   to be fixed by the pilot.
 * RND sees the latest frame, normalised per pixel and clipped to [-5, 5].
@@ -146,7 +148,7 @@ curiosity/
   utils.py     running statistics, GAE
 tests/         pytest suite (includes a tiny end-to-end training of every method)
 scripts/       Windows one-click scripts
-docs/          project log
+docs/          roadmap and project log
 results/       plots and tables of finished experiments
 runs/          per-run config.json / progress.csv / done.json
 notebooks/     Colab notebook
