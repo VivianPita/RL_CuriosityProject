@@ -9,7 +9,7 @@ Raw data for every entry is in the repo (paths given below).
 | Week | Plan | Status |
 |------|------|--------|
 | 1 | Infrastructure, PPO, throughput | ✅ code + tests · ✅ sanity check (PPO solves DoorKey-5x5) |
-| 2 | ICM, RND, Count, noisy TV | ✅ code + tests · ✅ smoke test · ✅ diagnosis · ✅ fixes applied · ⏳ **diagnosis v2 (fixes + environment check)** |
+| 2 | ICM, RND, Count, noisy TV | ✅ code + tests · ✅ smoke test · ✅ diagnosis · ✅ fixes · ✅ diagnosis v2 · ⏳ **decide how to handle ICM spinning and RND idling** |
 | 3 | Pilot: tune `int_coef` on DoorKey | to do (after the diagnosis) |
 | 4–5 | Core runs, noisy TV, ICM-pixels | to do |
 | 6 | Report, demo | to do |
@@ -161,7 +161,7 @@ Code changes, following the diagnosis above. Nothing re-run yet: see "Diagnosis 
 
 ---
 
-## 2026-11-30 — Diagnosis v2 (fixes + environment check) — to run
+## 2026-11-30 — Diagnosis v2 (fixes + environment check)
 
 `scripts/diagnose_v2_windows.bat` · data: `diagnosis_v2/runs/` · plots: `diagnosis_v2/results/`
 
@@ -174,7 +174,62 @@ Code changes, following the diagnosis above. Nothing re-run yet: see "Diagnosis 
    not near 1), `adv_int_std / adv_ext_std` staying in a sensible range instead of falling below 1, and
    success not worse than the first diagnosis. Compare with the table of the first diagnosis.
 
-Results: *to be added when the run finishes.*
+### Results
+
+All 22 tests passed; all 8 runs finished.
+
+![diagnosis v2](../diagnosis_v2/results/diagnosis_v2_overview.png)
+
+*Solid lines: v2 (with the fixes). Dotted: v1. Last panel: plain PPO on the other environments.*
+
+**Environment check (plain PPO, 1M steps, 1 seed)**
+
+| environment | best success during training | verdict |
+|-------------|------------------------------|---------|
+| MultiRoom-N4-S5 | 0.00 | needs exploration → keep |
+| KeyCorridorS3R3 | 0.03 | needs exploration → keep |
+| MultiRoom-N6 | 0.00 | not needed (the easier variant already fails) |
+| KeyCorridorS4R3 | 0.00 | not needed |
+
+**DoorKey-8x8 with the fixes (1 seed, 1M steps)**
+
+| method | best / final success | AUC | distinct states / episode (end) | behaviour |
+|--------|----------------------|-----|---------------------------------|-----------|
+| none (PPO) | 0.12 / 0.05 | 0.024 | ~88 | idle (90–100% no-op steps) between 200k and 650k steps, then wanders |
+| count | **0.20** / 0.03 | **0.063** | ~82 (up to ~130) | explores the most: 29.6k distinct states vs 21k for PPO |
+| ICM | 0.01 / 0.00 | 0.001 | ~43 | **spins in place**: 89% of actions are left/right turns |
+| RND | 0.06 / 0.00 | 0.001 | ~26 | **idle**: 77–91% of steps change nothing, stays in the first room |
+
+### What this means
+
+1. **The main environments are the right ones.** Plain PPO does not solve MultiRoom-N4-S5 or KeyCorridorS3R3
+   in 1M steps, so they are where a bonus can make the difference. The harder variants are not needed.
+2. **The plain-PPO result on DoorKey-8x8 is not reproducible with one seed.** Same seed and same PPO code
+   as v1 (the fixes do not touch PPO without a bonus), but this time it did not solve the task within 1M steps,
+   while v1 solved it at ~500k. GPU training is not bit-for-bit deterministic, so "seed 0" is not the same run
+   twice. DoorKey-8x8 sits on the edge of what plain PPO can do: **single-seed comparisons are unreliable;
+   the pilot must use at least 3 seeds** (the core runs already use 5).
+3. **The scaling fixes did what they were meant to.** The weighted intrinsic advantage is now of the same
+   order as the extrinsic one for all three bonuses (`adv_int_std / adv_ext_std` ≈ 0.5–2), instead of 5–10×
+   for count and ≪ 1 for RND.
+4. **Count now helps a little**: most exploration and the highest success of the four (one seed, small numbers).
+5. **ICM falls into a known trap: spinning.** With bounded features its bonus is highest after turning
+   (≈0.11 vs 0.08 for moving forward): rotating the egocentric view is the hardest thing for the forward
+   model to predict, so turning in place stays "interesting" forever. This is a real behaviour of ICM with
+   egocentric views, not a scaling bug.
+6. **The idle behaviour is not RND-specific.** Plain PPO also went idle for ~450k steps in v2 (and less in v1):
+   without reward, PPO drifts towards actions that change nothing. RND does not pull the agent out of it, and
+   its bonus is ≈3× higher after useless actions (pickup / drop / done ≈ 0.007 vs moves ≈ 0.0025). Likely
+   cause: RND normalises the input per pixel, so frames that stare at a wall are statistically unusual and
+   get larger prediction errors — the bonus then rewards staring at walls rather than new places.
+
+### Open decisions (to agree before the pilot)
+
+* **ICM spinning**: report it as a finding (it is exactly the kind of "curiosity gets distracted" behaviour
+  the project is about), and/or try a stronger forward model (higher `--bonus-lr`) to see if it can learn the
+  rotation and lose interest.
+* **RND idling**: try per-channel instead of per-pixel observation normalisation (small code change, switchable).
+* **Pilot**: at least 3 seeds per setting, on DoorKey-8x8 *and* MultiRoom-N4-S5.
 
 ---
 

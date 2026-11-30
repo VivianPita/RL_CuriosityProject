@@ -1,0 +1,32 @@
+{
+  "run": "diagnosis_v2\\runs\\envcheck\\multiroom__none__tv-none__s0",
+  "env": "multiroom",
+  "method": "none",
+  "tv": "none",
+  "episodes": 20,
+  "policy": "stochastic",
+  "success_rate": 0.0,
+  "return_mean": 0.0,
+  "length_mean": 120.0,
+  "distinct_states_mean": 16.25,
+  "noop_frac_mean": 0.7024999999999999,
+  "effective_toggles_mean": 0.9,
+  "action_frac": {
+    "left": 0.14791666666666667,
+    "right": 0.09,
+    "forward": 0.17791666666666667,
+    "pickup": 0.11208333333333333,
+    "drop": 0.1125,
+    "toggle": 0.21375,
+    "done": 0.14583333333333334
+  },
+  "int_reward_by_action": {
+    "left": null,
+    "right": null,
+    "forward": null,
+    "pickup": null,
+    "drop": null,
+    "toggle": null,
+    "done": null
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "run": "diagnosis_v2\\runs\\diagnosis\\doorkey__count__tv-none__s0",
+  "env": "doorkey",
+  "method": "count",
+  "tv": "none",
+  "episodes": 20,
+  "policy": "stochastic",
+  "success_rate": 0.0,
+  "return_mean": 0.0,
+  "length_mean": 640.0,
+  "distinct_states_mean": 83.1,
+  "noop_frac_mean": 0.3700781249999999,
+  "effective_toggles_mean": 0.0,
+  "action_frac": {
+    "left": 0.19578125,
+    "right": 0.30171875,
+    "forward": 0.173828125,
+    "pickup": 0.052734375,
+    "drop": 0.15625,
+    "toggle": 0.07359375,
+    "done": 0.04609375
+  },
+  "int_reward_by_action": {
+    "left": null,
+    "right": null,
+    "forward": null,
+    "pickup": null,
+    "drop": null,
+    "toggle": null,
+    "done": null
+  }
+}

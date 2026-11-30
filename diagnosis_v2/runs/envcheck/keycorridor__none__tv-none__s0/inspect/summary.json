@@ -1,0 +1,32 @@
+{
+  "run": "diagnosis_v2\\runs\\envcheck\\keycorridor__none__tv-none__s0",
+  "env": "keycorridor",
+  "method": "none",
+  "tv": "none",
+  "episodes": 20,
+  "policy": "stochastic",
+  "success_rate": 0.0,
+  "return_mean": 0.0,
+  "length_mean": 270.0,
+  "distinct_states_mean": 21.9,
+  "noop_frac_mean": 0.38962962962962966,
+  "effective_toggles_mean": 6.45,
+  "action_frac": {
+    "left": 0.3433333333333333,
+    "right": 0.22925925925925925,
+    "forward": 0.05277777777777778,
+    "pickup": 0.07962962962962963,
+    "drop": 0.0937037037037037,
+    "toggle": 0.10888888888888888,
+    "done": 0.09240740740740741
+  },
+  "int_reward_by_action": {
+    "left": null,
+    "right": null,
+    "forward": null,
+    "pickup": null,
+    "drop": null,
+    "toggle": null,
+    "done": null
+  }
+}

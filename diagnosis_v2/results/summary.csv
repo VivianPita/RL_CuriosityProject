@@ -1,0 +1,9 @@
+env,tv,method,seeds,finished,final_success,final_success_ci,auc_success,auc_success_ci,steps_to_80,steps_to_80_ci,ep_distinct,ep_distinct_ci,tv_in_view,tv_in_view_ci
+doorkey,none,count[diagnosis],1,1,0.028571428571428577,,0.06252924723582393,,,,104.83387755102041,,0.0,
+doorkey,none,icm[diagnosis],1,1,0.0,,0.0006348800000000001,,,,55.80673469387756,,0.0,
+doorkey,none,none[diagnosis],1,1,0.04551020408163265,,0.023761134998327372,,,,79.12857142857142,,0.0,
+doorkey,none,rnd[diagnosis],1,1,0.0,,0.0013802964729502374,,,,26.17571428571429,,0.0,
+keycorridor,none,none[envcheck],1,1,0.0,,0.0022323200000000003,,,,22.76612244897959,,0.0,
+keycorridor4,none,none[envcheck],1,1,0.0,,0.0,,,,63.12142857142857,,0.0,
+multiroom,none,none[envcheck],1,1,0.0,,0.0,,,,15.121632653061225,,0.0,
+multiroom6,none,none[envcheck],1,1,0.0,,0.0,,,,20.74204081632653,,0.0,
