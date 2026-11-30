@@ -1,0 +1,54 @@
+import numpy as np
+import pytest
+
+torch = pytest.importorskip("torch")
+
+from curiosity.bonuses import ICM, RND, CountBonus, ICMPixels  # noqa: E402
+from curiosity.models import ActorCritic  # noqa: E402
+from curiosity.utils import gae  # noqa: E402
+
+SHAPE, A, B = (3, 56, 56), 7, 64
+
+
+def _batch(seed=0):
+    g = torch.Generator().manual_seed(seed)
+    obs = torch.randint(0, 256, (B, *SHAPE), dtype=torch.uint8, generator=g)
+    nxt = torch.randint(0, 256, (B, *SHAPE), dtype=torch.uint8, generator=g)
+    act = torch.randint(0, A, (B,), generator=g)
+    return obs, act, nxt
+
+
+def test_actor_critic_shapes():
+    logits, ve, vi = ActorCritic(SHAPE, A)(_batch()[0])
+    assert logits.shape == (B, A) and ve.shape == (B,) and vi.shape == (B,)
+
+
+def test_count_bonus():
+    c = CountBonus("state")
+    keys = np.array([1, 1, 2], dtype=np.int64)
+    r = c.compute(None, None, None, keys)
+    assert np.allclose(r, [1.0, 1 / np.sqrt(2), 1.0])
+
+
+@pytest.mark.parametrize("cls", [ICM, ICMPixels, RND])
+def test_learned_bonus_decreases_on_repeated_batch(cls):
+    torch.manual_seed(0)
+    bonus = cls(SHAPE, A) if cls is not RND else RND(SHAPE, A, lr=1e-3)
+    obs, act, nxt = _batch()
+    if isinstance(bonus, RND):
+        bonus.update_obs_stats(nxt)
+    r0 = bonus.compute(obs, act, nxt, np.zeros(B, dtype=np.int64))
+    assert r0.shape == (B,) and np.all(np.isfinite(r0))
+    for _ in range(50):
+        bonus.update(obs, act, nxt)
+    r1 = bonus.compute(obs, act, nxt, np.zeros(B, dtype=np.int64))
+    assert r1.mean() < r0.mean()
+
+
+def test_gae_nonepisodic_ignores_dones():
+    r = np.ones((3, 1), np.float32)
+    v = np.zeros((3, 1), np.float32)
+    d = np.array([[False], [True], [False]])
+    adv_e, _ = gae(r, v, np.zeros(1, np.float32), d, 0.9, 1.0, episodic=True)
+    adv_n, _ = gae(r, v, np.zeros(1, np.float32), d, 0.9, 1.0, episodic=False)
+    assert np.isclose(adv_e[0, 0], 1 + 0.9) and np.isclose(adv_n[0, 0], 1 + 0.9 + 0.81)

@@ -1,0 +1,9 @@
+torch>=2.1
+gymnasium>=1.0
+minigrid>=2.3
+numpy
+pandas
+scipy
+matplotlib
+tabulate
+pytest

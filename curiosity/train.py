@@ -1,0 +1,326 @@
+"""PPO with an optional exploration bonus on MiniGrid.
+
+Example:
+    python -m curiosity.train --env doorkey --method icm --seed 0 --total-steps 2000000
+    python -m curiosity.train --env doorkey --method rnd --tv local --seed 0
+
+Writes ``<run_dir>/config.json``, ``progress.csv`` (one row per PPO update),
+``model.pt`` and finally ``done.json``.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import dataclasses
+import json
+import os
+import random
+import time
+from collections import deque
+from dataclasses import dataclass, field
+
+import numpy as np
+import torch
+import torch.nn as nn
+from torch.distributions import Categorical
+
+from .bonuses import METHODS, RND, make_bonus
+from .envs import TV_MODES, make_vec_env, resolve_env_id
+from .models import ActorCritic
+from .utils import RewardForwardFilter, RunningMeanStd, gae
+
+# Initial intrinsic-reward coefficients. They are only starting points:
+# tune them with the week-3 sweep (`python -m curiosity.sweep --group pilot`).
+DEFAULT_INT_COEF = {"none": 0.0, "count": 0.1, "icm": 0.5, "icm_pixels": 0.5, "rnd": 0.5}
+
+
+@dataclass
+class Config:
+    # experiment
+    env: str = "doorkey"
+    method: str = "none"
+    tv: str = "none"
+    seed: int = 0
+    total_steps: int = 2_000_000
+    run_dir: str = ""
+    runs_root: str = "runs"
+    tag: str = "default"
+    device: str = "auto"
+    vec: str = "sync"  # sync | subproc
+    # observations
+    tile_size: int = 8
+    frame_stack: int = 1
+    # PPO
+    num_envs: int = 16
+    num_steps: int = 128
+    lr: float = 2.5e-4
+    anneal_lr: bool = True
+    gamma: float = 0.99
+    gamma_int: float = 0.99
+    gae_lambda: float = 0.95
+    update_epochs: int = 4
+    num_minibatches: int = 4
+    clip_coef: float = 0.2
+    ent_coef: float = 0.01
+    vf_coef: float = 0.5
+    max_grad_norm: float = 0.5
+    ext_coef: float = 1.0
+    int_coef: float = -1.0  # <0 -> DEFAULT_INT_COEF[method]
+    int_episodic: bool = False
+    norm_int: int = -1  # -1 -> on for icm/icm_pixels/rnd, off for count
+    # bonuses
+    bonus_lr: float = 1e-4
+    icm_beta: float = 0.2
+    icm_eta: float = 1.0
+    rnd_update_proportion: float = 1.0
+    count_on: str = "state"  # state | obs
+    # logging
+    window: int = 100  # episodes in the rolling success/return window
+    save_model: bool = True
+    extra: dict = field(default_factory=dict)
+
+    def finalize(self) -> "Config":
+        if self.method not in METHODS:
+            raise ValueError(f"--method must be one of {METHODS}")
+        if self.tv not in TV_MODES:
+            raise ValueError(f"--tv must be one of {TV_MODES}")
+        if self.int_coef < 0:
+            self.int_coef = DEFAULT_INT_COEF[self.method]
+        if self.norm_int < 0:
+            self.norm_int = int(self.method in ("icm", "icm_pixels", "rnd"))
+        if not self.run_dir:
+            name = f"{self.env}__{self.method}__tv-{self.tv}__s{self.seed}"
+            self.run_dir = os.path.join(self.runs_root, self.tag, name)
+        return self
+
+
+def parse_args(argv=None) -> Config:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    for f in dataclasses.fields(Config):
+        if f.name == "extra":
+            continue
+        flag = "--" + f.name.replace("_", "-")
+        default = f.default
+        if isinstance(default, bool):
+            p.add_argument(flag, type=lambda s: s.lower() in ("1", "true", "yes"), default=default)
+        else:
+            p.add_argument(flag, type=type(default), default=default)
+    return Config(**vars(p.parse_args(argv))).finalize()
+
+
+def set_seed(seed: int) -> None:
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+
+
+def train(cfg: Config) -> str:
+    set_seed(cfg.seed)
+    device = torch.device("cuda" if cfg.device == "auto" and torch.cuda.is_available() else
+                          ("cpu" if cfg.device == "auto" else cfg.device))
+    os.makedirs(cfg.run_dir, exist_ok=True)
+    with open(os.path.join(cfg.run_dir, "config.json"), "w") as f:
+        json.dump({**dataclasses.asdict(cfg), "env_id": resolve_env_id(cfg.env)}, f, indent=2)
+
+    envs = make_vec_env(cfg.env, cfg.num_envs, cfg.seed, cfg.tv, cfg.tile_size, cfg.frame_stack, cfg.vec)
+    obs_shape = envs.observation_space.shape
+    n_actions = envs.action_space.n
+    T, N = cfg.num_steps, cfg.num_envs
+    batch_size = T * N
+    minibatch_size = batch_size // cfg.num_minibatches
+    num_updates = max(1, cfg.total_steps // batch_size)
+    use_int = cfg.method != "none" and cfg.int_coef > 0
+
+    agent = ActorCritic(obs_shape, n_actions).to(device)
+    optimizer = torch.optim.Adam(agent.parameters(), lr=cfg.lr, eps=1e-5)
+    bonus = make_bonus(cfg.method, obs_shape, n_actions, cfg).to(device)
+    int_rff, int_rms = RewardForwardFilter(cfg.gamma_int), RunningMeanStd()
+
+    # rollout storage
+    obs_buf = torch.zeros((T, N, *obs_shape), dtype=torch.uint8, device=device)
+    next_obs_buf = torch.zeros_like(obs_buf)
+    act_buf = torch.zeros((T, N), dtype=torch.long, device=device)
+    logp_buf = torch.zeros((T, N), device=device)
+    rew_buf = np.zeros((T, N), dtype=np.float32)
+    done_buf = np.zeros((T, N), dtype=bool)
+    vext_buf = np.zeros((T, N), dtype=np.float32)
+    vint_buf = np.zeros((T, N), dtype=np.float32)
+    key_buf = np.zeros((T, N), dtype=np.int64)
+    tv_buf = np.zeros((T, N), dtype=bool)
+
+    # episode statistics
+    ep_ret = np.zeros(N, dtype=np.float64)
+    ep_len = np.zeros(N, dtype=np.int64)
+    ep_states = [set() for _ in range(N)]
+    window = deque(maxlen=cfg.window)  # (return, success, length, distinct states)
+    all_states: set = set()
+    episodes = 0
+
+    obs_np, infos = envs.reset()
+    for i, info in enumerate(infos):
+        ep_states[i].add(info["state_key"])
+        all_states.add(info["state_key"])
+    next_obs = torch.as_tensor(obs_np, device=device)
+
+    csv_path = os.path.join(cfg.run_dir, "progress.csv")
+    csv_file = open(csv_path, "w", newline="")
+    writer = None
+    global_step, start = 0, time.time()
+
+    for update in range(1, num_updates + 1):
+        if cfg.anneal_lr:
+            optimizer.param_groups[0]["lr"] = cfg.lr * (1.0 - (update - 1.0) / num_updates)
+
+        # ---------------- rollout ---------------- #
+        for t in range(T):
+            obs_buf[t] = next_obs
+            with torch.no_grad():
+                logits, v_e, v_i = agent(next_obs)
+                dist = Categorical(logits=logits)
+                action = dist.sample()
+            act_buf[t], logp_buf[t] = action, dist.log_prob(action)
+            vext_buf[t], vint_buf[t] = v_e.cpu().numpy(), v_i.cpu().numpy()
+
+            o, r, term, trunc, infos, final_obs, final_infos = envs.step(action.cpu().numpy())
+            done = term | trunc
+            real_next = o.copy()
+            for i in np.flatnonzero(done):
+                real_next[i] = final_obs[i]
+            step_infos = [final_infos[i] if done[i] else infos[i] for i in range(N)]
+
+            next_obs_buf[t] = torch.as_tensor(real_next, device=device)
+            rew_buf[t], done_buf[t] = r, done
+            key_buf[t] = [inf["state_key"] for inf in step_infos]
+            tv_buf[t] = [inf["tv_in_view"] for inf in step_infos]
+
+            ep_ret += r
+            ep_len += 1
+            for i in range(N):
+                k = int(key_buf[t, i])
+                ep_states[i].add(k)
+                all_states.add(k)
+                if done[i]:
+                    window.append((ep_ret[i], float(ep_ret[i] > 0), ep_len[i], len(ep_states[i])))
+                    episodes += 1
+                    ep_ret[i], ep_len[i] = 0.0, 0
+                    ep_states[i] = {infos[i]["state_key"]}
+                    all_states.add(infos[i]["state_key"])
+            next_obs = torch.as_tensor(o, device=device)
+            global_step += N
+
+        with torch.no_grad():
+            _, last_ve, last_vi = agent(next_obs)
+        last_ve, last_vi = last_ve.cpu().numpy(), last_vi.cpu().numpy()
+
+        # ---------------- intrinsic rewards ---------------- #
+        flat_obs = obs_buf.reshape(batch_size, *obs_shape)
+        flat_next = next_obs_buf.reshape(batch_size, *obs_shape)
+        flat_act = act_buf.reshape(batch_size)
+        if isinstance(bonus, RND):
+            bonus.update_obs_stats(flat_next)
+        int_raw = bonus.compute(flat_obs, flat_act, flat_next, key_buf.reshape(-1)).reshape(T, N)
+        int_rew = int_raw
+        if use_int and cfg.norm_int:
+            rffs = np.stack([int_rff.update(int_raw[t]) for t in range(T)])
+            int_rms.update(rffs.reshape(-1))
+            int_rew = int_raw / np.sqrt(int_rms.var + 1e-8)
+
+        # ---------------- advantages ---------------- #
+        adv_e, ret_e = gae(rew_buf, vext_buf, last_ve, done_buf, cfg.gamma, cfg.gae_lambda, episodic=True)
+        if use_int:
+            adv_i, ret_i = gae(int_rew.astype(np.float32), vint_buf, last_vi, done_buf, cfg.gamma_int,
+                               cfg.gae_lambda, episodic=cfg.int_episodic)
+            adv = cfg.ext_coef * adv_e + cfg.int_coef * adv_i
+        else:
+            ret_i = np.zeros_like(ret_e)
+            adv = adv_e
+
+        b_adv = torch.as_tensor(adv.reshape(-1), device=device)
+        b_ret_e = torch.as_tensor(ret_e.reshape(-1), device=device)
+        b_ret_i = torch.as_tensor(ret_i.reshape(-1), device=device)
+        b_logp = logp_buf.reshape(-1)
+
+        # ---------------- PPO + bonus update ---------------- #
+        stats = {"approx_kl": [], "clipfrac": [], "pg_loss": [], "v_loss": [], "entropy": []}
+        bonus_stats: dict = {}
+        idx = np.arange(batch_size)
+        for _ in range(cfg.update_epochs):
+            np.random.shuffle(idx)
+            for s in range(0, batch_size, minibatch_size):
+                mb = torch.as_tensor(idx[s : s + minibatch_size], device=device)
+                logits, v_e, v_i = agent(flat_obs[mb])
+                dist = Categorical(logits=logits)
+                new_logp = dist.log_prob(flat_act[mb])
+                log_ratio = new_logp - b_logp[mb]
+                ratio = log_ratio.exp()
+                mb_adv = b_adv[mb]
+                mb_adv = (mb_adv - mb_adv.mean()) / (mb_adv.std() + 1e-8)
+                pg_loss = torch.max(-mb_adv * ratio,
+                                    -mb_adv * ratio.clamp(1 - cfg.clip_coef, 1 + cfg.clip_coef)).mean()
+                v_loss = 0.5 * (v_e - b_ret_e[mb]).pow(2).mean()
+                if use_int:
+                    v_loss = v_loss + 0.5 * (v_i - b_ret_i[mb]).pow(2).mean()
+                entropy = dist.entropy().mean()
+                loss = pg_loss - cfg.ent_coef * entropy + cfg.vf_coef * v_loss
+                optimizer.zero_grad()
+                loss.backward()
+                nn.utils.clip_grad_norm_(agent.parameters(), cfg.max_grad_norm)
+                optimizer.step()
+
+                if bonus.learned:
+                    for k, v in bonus.update(flat_obs[mb], flat_act[mb], flat_next[mb]).items():
+                        bonus_stats.setdefault(k, []).append(v)
+
+                with torch.no_grad():
+                    stats["approx_kl"].append(((ratio - 1) - log_ratio).mean().item())
+                    stats["clipfrac"].append(((ratio - 1).abs() > cfg.clip_coef).float().mean().item())
+                stats["pg_loss"].append(pg_loss.item())
+                stats["v_loss"].append(v_loss.item())
+                stats["entropy"].append(entropy.item())
+
+        # ---------------- logging ---------------- #
+        w = np.array(window) if window else np.full((1, 4), np.nan)
+        row = {
+            "update": update,
+            "global_step": global_step,
+            "episodes": episodes,
+            "success_rate": float(np.mean(w[:, 1])),
+            "return_mean": float(np.mean(w[:, 0])),
+            "ep_len_mean": float(np.mean(w[:, 2])),
+            "ep_distinct_states": float(np.mean(w[:, 3])),
+            "distinct_states_total": len(all_states),
+            "tv_in_view_frac": float(tv_buf.mean()),
+            "int_reward_raw_mean": float(np.mean(int_raw)),
+            "int_reward_mean": float(np.mean(int_rew)),
+            "ext_reward_mean": float(rew_buf.mean()),
+            "sps": int(global_step / (time.time() - start)),
+            **{k: float(np.mean(v)) for k, v in stats.items()},
+            **{k: float(np.mean(v)) for k, v in bonus_stats.items()},
+        }
+        if writer is None:
+            writer = csv.DictWriter(csv_file, fieldnames=list(row.keys()))
+            writer.writeheader()
+        writer.writerow({k: row.get(k) for k in writer.fieldnames})
+        csv_file.flush()
+        if update % 10 == 0 or update == num_updates:
+            print(f"[{cfg.env}|{cfg.method}|tv={cfg.tv}|s{cfg.seed}] step {global_step:>9d} "
+                  f"succ {row['success_rate']:.2f} ret {row['return_mean']:.3f} "
+                  f"states {row['distinct_states_total']} tv {row['tv_in_view_frac']:.2f} sps {row['sps']}",
+                  flush=True)
+
+    csv_file.close()
+    envs.close()
+    if cfg.save_model:
+        torch.save({"agent": agent.state_dict(), "bonus": bonus.state_dict(), "config": dataclasses.asdict(cfg)},
+                   os.path.join(cfg.run_dir, "model.pt"))
+    with open(os.path.join(cfg.run_dir, "done.json"), "w") as f:
+        json.dump({"global_step": global_step, "minutes": (time.time() - start) / 60}, f)
+    return cfg.run_dir
+
+
+def main(argv=None):
+    train(parse_args(argv))
+
+
+if __name__ == "__main__":
+    main()

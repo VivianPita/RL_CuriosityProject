@@ -1,0 +1,134 @@
+"""Experiment matrix from the project plan, and a simple runner.
+
+Groups
+  pilot  : DoorKey-8x8, 2 seeds, sweep of int_coef per method (week 3)
+  core   : {DoorKey, MultiRoom, KeyCorridor} x {none, count, icm, rnd} x 5 seeds
+  noisy  : DoorKey + local noisy TV x {none, count, count(obs), icm, icm_pixels, rnd} x 5 seeds
+  pixels : DoorKey clean x icm_pixels x 5 seeds (clean reference for the ablation)
+  sanity : DoorKey-5x5, PPO only, 1 seed (week 1 check)
+
+Examples
+  python -m curiosity.sweep --group core --dry-run
+  python -m curiosity.sweep --group noisy --parallel 2 --runs-root /content/drive/MyDrive/rl_runs
+  python -m curiosity.sweep --group core --only-env doorkey --only-method icm --seeds 0 1
+
+Runs that already have ``done.json`` are skipped, so a sweep can be restarted
+after a Colab disconnect.
+"""
+from __future__ import annotations
+
+import argparse
+import itertools
+import os
+import subprocess
+import sys
+import time
+
+# Initial step budgets per environment: fix them after the week-1 pilot.
+STEPS = {"doorkey5": 300_000, "doorkey": 2_000_000, "multiroom": 5_000_000, "keycorridor": 10_000_000}
+SEEDS = [0, 1, 2, 3, 4]
+
+
+def run_name(spec: dict) -> str:
+    name = f"{spec['env']}__{spec['method']}__tv-{spec['tv']}__s{spec['seed']}"
+    if spec.get("count_on") == "obs":
+        name = name.replace("__count__", "__count-obs__")
+    if "int_coef" in spec:
+        name += f"__ic{spec['int_coef']}"
+    return name
+
+
+def group_specs(group: str, seeds=None) -> list[dict]:
+    seeds = seeds if seeds is not None else SEEDS
+    specs = []
+    if group == "sanity":
+        specs.append({"env": "doorkey5", "method": "none", "tv": "none", "seed": 0})
+    elif group == "pilot":
+        grid = {"count": [0.01, 0.05, 0.1, 0.5], "icm": [0.1, 0.5, 1.0, 2.0], "rnd": [0.1, 0.5, 1.0, 2.0]}
+        for method, coefs in grid.items():
+            for c, s in itertools.product(coefs, seeds[:2]):
+                specs.append({"env": "doorkey", "method": method, "tv": "none", "seed": s, "int_coef": c})
+        for s in seeds[:2]:
+            specs.append({"env": "doorkey", "method": "none", "tv": "none", "seed": s})
+    elif group == "core":
+        for env, method, s in itertools.product(["doorkey", "multiroom", "keycorridor"],
+                                                ["none", "count", "icm", "rnd"], seeds):
+            specs.append({"env": env, "method": method, "tv": "none", "seed": s})
+    elif group == "noisy":
+        for method, s in itertools.product(["none", "count", "icm", "icm_pixels", "rnd"], seeds):
+            specs.append({"env": "doorkey", "method": method, "tv": "local", "seed": s})
+        for s in seeds:
+            specs.append({"env": "doorkey", "method": "count", "tv": "local", "seed": s, "count_on": "obs"})
+    elif group == "pixels":
+        for s in seeds:
+            specs.append({"env": "doorkey", "method": "icm_pixels", "tv": "none", "seed": s})
+    else:
+        raise ValueError(f"unknown group {group!r}")
+    for spec in specs:
+        spec["group"] = group
+    return specs
+
+
+def build_command(spec: dict, runs_root: str, steps_scale: float, extra: list[str]) -> list[str]:
+    run_dir = os.path.join(runs_root, spec["group"], run_name(spec))
+    cmd = [sys.executable, "-m", "curiosity.train",
+           "--env", spec["env"], "--method", spec["method"], "--tv", spec["tv"],
+           "--seed", str(spec["seed"]), "--total-steps", str(int(STEPS[spec["env"]] * steps_scale)),
+           "--run-dir", run_dir, "--tag", spec["group"]]
+    if "int_coef" in spec:
+        cmd += ["--int-coef", str(spec["int_coef"])]
+    if "count_on" in spec:
+        cmd += ["--count-on", spec["count_on"]]
+    return cmd + extra
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--group", required=True, choices=["sanity", "pilot", "core", "noisy", "pixels", "all"])
+    p.add_argument("--runs-root", default="runs")
+    p.add_argument("--seeds", type=int, nargs="*", default=None)
+    p.add_argument("--only-env", nargs="*", default=None)
+    p.add_argument("--only-method", nargs="*", default=None)
+    p.add_argument("--steps-scale", type=float, default=1.0, help="multiply every step budget (e.g. 0.1 for a smoke test)")
+    p.add_argument("--parallel", type=int, default=1, help="number of runs executed at the same time")
+    p.add_argument("--dry-run", action="store_true")
+    args, extra = p.parse_known_args(argv)  # unknown flags are forwarded to curiosity.train
+
+    groups = ["core", "noisy", "pixels"] if args.group == "all" else [args.group]
+    specs = [s for g in groups for s in group_specs(g, args.seeds)]
+    if args.only_env:
+        specs = [s for s in specs if s["env"] in args.only_env]
+    if args.only_method:
+        specs = [s for s in specs if s["method"] in args.only_method]
+
+    todo = []
+    for spec in specs:
+        cmd = build_command(spec, args.runs_root, args.steps_scale, extra)
+        run_dir = cmd[cmd.index("--run-dir") + 1]
+        if os.path.exists(os.path.join(run_dir, "done.json")):
+            continue
+        todo.append((run_dir, cmd))
+    print(f"{len(specs)} runs in total, {len(todo)} still to do")
+    if args.dry_run:
+        for _, cmd in todo:
+            print(" ".join(cmd[1:]))
+        return
+
+    launched: list = []
+    for run_dir, cmd in todo:
+        while sum(pr.poll() is None for _, pr in launched) >= args.parallel:
+            time.sleep(2)
+        os.makedirs(run_dir, exist_ok=True)
+        log = open(os.path.join(run_dir, "stdout.log"), "w")
+        print("launch:", run_dir, flush=True)
+        launched.append((run_dir, subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)))
+    failed = 0
+    for run_dir, pr in launched:
+        if pr.wait() != 0:
+            failed += 1
+            print(f"FAILED ({pr.returncode}): {run_dir} -- see stdout.log")
+    print(f"sweep finished, {failed} failed runs")
+
+
+if __name__ == "__main__":
+    main()

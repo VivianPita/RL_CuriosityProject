@@ -1,1 +1,104 @@
-# RL_CuriosityProject
+# RL_CuriosityProject — Does Curiosity Get Distracted?
+
+Intrinsic motivation with **ICM** (Pathak et al. 2017, [arXiv:1705.05363](https://arxiv.org/abs/1705.05363))
+and **RND** (Burda et al. 2018) on sparse-reward MiniGrid, with a **noisy-TV** distractor test.
+
+All methods share the same PPO learner and differ only in the exploration bonus:
+
+| method        | intrinsic reward                                                                 |
+|---------------|----------------------------------------------------------------------------------|
+| `none`        | — (PPO baseline, the reference number)                                           |
+| `count`       | `1/sqrt(N(s'))` on the true state (`--count-on obs`: on exact observations)      |
+| `icm`         | forward-model error in features learned by the inverse model                     |
+| `icm_pixels`  | ablation: forward model predicts the next frame in pixel space, no inverse model |
+| `rnd`         | error of a predictor imitating a fixed random network                            |
+
+Environments: `doorkey` (DoorKey-8x8), `multiroom` (MultiRoom-N4-S5), `keycorridor` (KeyCorridorS3R3),
+plus `doorkey5` (DoorKey-5x5) as a sanity check. Observations are egocentric RGB images (56×56×3).
+
+## Noisy TV (`--tv`)
+
+| mode     | what happens                                                                                       |
+|----------|-----------------------------------------------------------------------------------------------------|
+| `global` | one fixed tile of the image is random noise at every step (uniform, does not attract the agent)    |
+| `local`  | **main setting**: a TV on a random reachable floor cell shows noise whenever it is visible          |
+| `action` | like `local`, but noise only when the agent uses the unused `done` action ("changing the channel") |
+
+The TV only changes observations. Rewards, dynamics and the true-state hash used for counting and for the
+"distinct states" metric are unaffected.
+
+## Setup
+
+```bash
+python -m venv .venv
+# Linux/macOS: source .venv/bin/activate     Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python -m pytest -q tests
+```
+
+On Colab use `notebooks/colab.ipynb`.
+
+## Running
+
+```bash
+# a single run
+python -m curiosity.train --env doorkey --method icm --seed 0 --total-steps 2000000
+python -m curiosity.train --env doorkey --method rnd --tv local --seed 0
+
+# the experiment matrix from the plan (finished runs are skipped)
+python -m curiosity.sweep --group sanity            # week 1: PPO must solve DoorKey-5x5
+python -m curiosity.sweep --group pilot             # week 3: int_coef sweep on DoorKey, 2 seeds
+python -m curiosity.sweep --group core  --parallel 2
+python -m curiosity.sweep --group noisy --parallel 2
+python -m curiosity.sweep --group pixels
+python -m curiosity.sweep --group core --dry-run    # print the commands only
+
+# analysis: curves with 95% CI, summary table, noisy-TV degradation
+python -m curiosity.analyze --runs-root runs --out results
+```
+
+Every `curiosity.train` flag can be passed through `curiosity.sweep` too (e.g. `--frame-stack 4`).
+Step budgets are in `curiosity/sweep.py` (`STEPS`); the starting intrinsic coefficients are in
+`curiosity/train.py` (`DEFAULT_INT_COEF`). Both are first guesses to be fixed after the pilot.
+
+## Outputs
+
+Each run writes `runs/<group>/<env>__<method>__tv-<tv>__s<seed>/` with `config.json`,
+`progress.csv` (one row per PPO update), `model.pt` and `done.json`.
+
+Logged per update: `success_rate`, `return_mean`, `ep_len_mean` (rolling window of the last 100 training
+episodes), `ep_distinct_states` (distinct true states per episode), `distinct_states_total`,
+`tv_in_view_frac`, raw and normalised intrinsic reward, PPO and bonus losses (e.g. ICM inverse-model
+accuracy), `sps`.
+
+`curiosity.analyze` reports, as mean ± 95% t-interval over seeds: final success (last 10% of training),
+area under the success curve, steps to 80% success, distinct states per episode, fraction of time with the
+TV in view, and the degradation ratio AUC(noisy) / AUC(clean) with a bootstrap CI.
+
+## Implementation notes
+
+* PPO (CleanRL-style): 16 envs × 128 steps, 4 epochs, 4 minibatches, clip 0.2, entropy 0.01, LR annealing.
+* Two value heads: extrinsic (episodic) and intrinsic (non-episodic, `--int-episodic` to change);
+  advantage = `ext_coef * A_ext + int_coef * A_int`.
+* Intrinsic rewards of ICM / ICM-pixels / RND are divided by the running std of their discounted sum
+  (as in the RND paper); count rewards are left raw (`--norm-int` to override).
+* ICM features are trained only by the inverse loss; the forward model works on detached features.
+  Loss = `(1-β) L_inv + β L_fwd`, β = 0.2.
+* RND sees the latest frame, normalised per pixel and clipped to [-5, 5].
+* Success and return are measured on training episodes (stochastic policy).
+* The original ICM paper uses A3C; here every method uses PPO, as in Burda et al. 2018.
+
+## Layout
+
+```
+curiosity/
+  envs.py      MiniGrid wrappers, noisy TV, true-state key, vector envs
+  models.py    CNN trunk, actor-critic with two value heads
+  bonuses.py   count, ICM, ICM-pixels, RND
+  train.py     PPO training loop and CLI
+  sweep.py     experiment matrix and runner
+  analyze.py   aggregation, plots, tables (no torch needed)
+  utils.py     running statistics, GAE
+tests/         pytest suite
+notebooks/     Colab notebook
+```
