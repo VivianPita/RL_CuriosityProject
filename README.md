@@ -75,6 +75,21 @@ accuracy), `sps`.
 area under the success curve, steps to 80% success, distinct states per episode, fraction of time with the
 TV in view, and the degradation ratio AUC(noisy) / AUC(clean) with a bootstrap CI.
 
+## Sharing results through git
+
+`config.json`, `progress.csv` and `done.json` of every run are tracked (a few hundred KB per run),
+and so is `results/`. Models (`*.pt`) and `stdout.log` are ignored. Workflow for the group:
+
+1. each member runs their share of the matrix (e.g. one `--group` each, or `--only-env`);
+2. `git add runs results && git commit -m "runs: <group>" && git pull --rebase && git push`;
+3. whoever writes the report pulls and runs `python -m curiosity.analyze --runs-root runs --out results`.
+
+Run folders are named by env, method, TV mode and seed, so runs from different machines never collide.
+Do not run the same group/seed on two machines.
+
+On Windows, `scripts/setup_windows.bat` installs everything (venv, PyTorch with CUDA, requirements,
+tests) and `scripts/sanity_windows.bat` runs the week-1 PPO check and plots it in `results/sanity`.
+
 ## Implementation notes
 
 * PPO (CleanRL-style): 16 envs × 128 steps, 4 epochs, 4 minibatches, clip 0.2, entropy 0.01, LR annealing.

@@ -2,9 +2,12 @@ __pycache__/
 *.pyc
 .venv/
 venv/
-runs/
-results/
-*.pt
 .ipynb_checkpoints/
+.pytest_cache/
+
+# Runs: keep config.json, progress.csv and done.json (small, needed for the analysis);
+# ignore models and raw logs.
+*.pt
+runs/**/stdout.log
 setup_log.txt
 sanity_log.txt
