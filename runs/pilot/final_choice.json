@@ -1,0 +1,14 @@
+{
+  "count": {
+    "int_coef": 0.003,
+    "reason": "MultiRoom AUC tied, more distinct states per episode"
+  },
+  "icm": {
+    "int_coef": 0.05,
+    "reason": "tied on MultiRoom, DoorKey winner kept"
+  },
+  "rnd": {
+    "int_coef": 0.05,
+    "reason": "higher MultiRoom AUC"
+  }
+}

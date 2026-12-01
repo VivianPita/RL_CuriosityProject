@@ -29,10 +29,10 @@ from .envs import ACTION_NAMES, TV_MODES, make_vec_env, resolve_env_id
 from .models import ActorCritic
 from .utils import EMAMeanStd, RewardForwardFilter, RunningMeanStd, gae
 
-# Provisional intrinsic-reward coefficients, lowered after the 2026-11-30 diagnosis
-# (count 0.1 and ICM/RND 0.5 made every bonus hurt). Fix them with the pilot sweep
-# (`python -m curiosity.sweep --group pilot`).
-DEFAULT_INT_COEF = {"none": 0.0, "count": 0.01, "icm": 0.1, "icm_pixels": 0.1, "rnd": 0.1}
+# Intrinsic-reward coefficients chosen by the pilot (roadmap steps 4-5, docs/PROJECT_LOG.md):
+# DoorKey-8x8 grid + MultiRoom-N4-S5 check, 3 seeds, rules in curiosity/pilot_select.py.
+# ICM-pixels is not tuned (ablation of ICM) and uses ICM's value.
+DEFAULT_INT_COEF = {"none": 0.0, "count": 0.003, "icm": 0.05, "icm_pixels": 0.05, "rnd": 0.05}
 
 
 @dataclass

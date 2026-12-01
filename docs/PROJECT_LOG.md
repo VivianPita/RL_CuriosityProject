@@ -9,7 +9,7 @@ Raw data for every entry is in the repo (paths given below).
 | Week | Plan | Status |
 |------|------|--------|
 | 1 | Infrastructure, PPO, throughput | ✅ code + tests · ✅ sanity check (PPO solves DoorKey-5x5) |
-| 2 | ICM, RND, Count, noisy TV | ✅ code + tests · ✅ smoke test · ✅ diagnosis · ✅ fixes · ✅ diagnosis v2 · ✅ diagnosis v3 · ✅ code frozen (`v1.0-frozen`) · ⏳ **pilot** (roadmap step 4) |
+| 2 | ICM, RND, Count, noisy TV | ✅ code + tests · ✅ smoke test · ✅ diagnosis · ✅ fixes · ✅ diagnosis v2 · ✅ diagnosis v3 · ✅ code frozen (`v1.0-frozen`) · ✅ pilot · ✅ coefficients fixed (`v1.1-final-config`) · ⏳ **final runs: budget to agree** |
 | 3 | Pilot: tune `int_coef` on DoorKey | to do (after the diagnosis) |
 | 4–5 | Core runs, noisy TV, ICM-pixels | to do |
 | 6 | Report, demo | to do |
@@ -361,7 +361,7 @@ tag **`v1.0-frozen`**. From here on only configuration changes: the `int_coef` v
 (step 5). Settings fixed by the diagnoses: ICM `bonus_lr = 1e-4` with L2-normalised features; RND per-pixel
 normalisation (paper); intrinsic rewards normalised with an EMA of the std (decay 0.95).
 
-### Pilot (roadmap step 4) — to run
+### Pilot (roadmap step 4)
 
 `scripts/pilot_windows.bat` (~14 h, restartable) · data: `runs/pilot/` · plots: `results/pilot/` ·
 choices: `runs/pilot/pilot_choice.json`, `runs/pilot/final_choice.json`
@@ -381,7 +381,70 @@ To avoid running the laptop for ~15 h in a row, the pilot can also be run as **5
 (`scripts/pilot_session1…5_*.bat`, table in ROADMAP.md). The selection refuses to run until the DoorKey part is
 complete (all values × 3 seeds), so sessions cannot be mixed up.
 
-Results: *to be added when the run finishes.*
+### Results (60 runs, all finished; tests passed before every session)
+
+![pilot](../results/pilot/pilot_overview.png)
+
+Per-seed numbers: `results/pilot/per_seed_table.csv`; curves: `results/pilot/curves_*.png`;
+choices: `runs/pilot/pilot_choice.json`, `runs/pilot/final_choice.json`.
+
+**DoorKey-8x8 (mean over 3 seeds, 2M steps)**
+
+| method | int_coef | AUC | final success | distinct states / episode |
+|--------|----------|-----|---------------|---------------------------|
+| PPO (none) | — | 0.05 | 0.33 | 24 |
+| Count | 0.001 / **0.003** / 0.01 / 0.03 | 0.25 / **0.53** / 0.21 / 0.04 | 0.44 / **1.00** / 0.36 / 0.03 | 65 / 21 / 53 / 78 |
+| ICM | **0.05** / 0.1 / 0.3 / 1.0 | **0.22** / 0.15 / 0.18 / 0.00 | **0.33** / 0.33 / 0.33 / 0.00 | 22 / 28 / 30 / 35 |
+| RND | 0.05 / 0.1 / 0.3 / 1.0 | 0.63 / 0.54 / 0.53 / **0.66** | 1.00 / 1.00 / 1.00 / 0.97 | 19 / 19 / 20 / 28 |
+
+**MultiRoom-N4-S5 check (2 best values per bonus, 3 seeds, 2M steps)**
+
+| method | int_coef | AUC | final success | distinct states / episode |
+|--------|----------|-----|---------------|---------------------------|
+| PPO (none) | — | 0.00 | 0.00 | 13 |
+| Count | 0.001 / **0.003** | 0.00 / 0.00 | 0 / 0 | 29 / **35** |
+| ICM | **0.05** / 0.3 | 0.00 / 0.00 | 0 / 0 | 7 / 7 |
+| RND | **0.05** / 1.0 | **0.45** / 0.10 | **1.00** / 0.10 | 34 / 39 |
+
+### Decisions (roadmap step 5, rules applied by `pilot_select`)
+
+| bonus | chosen int_coef | why |
+|-------|-----------------|-----|
+| Count | **0.003** | best on DoorKey; tied at 0 success on MultiRoom, more distinct states (35 vs 29) |
+| ICM | **0.05** | best on DoorKey; tied on MultiRoom (both ≈ 0), DoorKey winner kept |
+| RND | **0.05** | 2nd on DoorKey (0.63 vs 0.66, within noise), clearly best on MultiRoom (0.45 vs 0.10) — the MultiRoom check changed the choice |
+| ICM-pixels | 0.05 | not tuned (ablation), uses ICM's value |
+
+Set in `curiosity/train.py` (`DEFAULT_INT_COEF`), tag **`v1.1-final-config`**.
+
+### What the pilot already shows (to confirm with 5 seeds)
+
+* **RND is the clear winner so far**: it solves DoorKey-8x8 in every seed and **solves MultiRoom-N4-S5**
+  (success ≈ 1 in all 3 seeds at 2M steps), where plain PPO, Count and ICM never succeed. With well-scaled
+  bonuses the idle behaviour seen in the 1M-step diagnoses does not prevent learning at 2M steps.
+* **Count** solves DoorKey with the right coefficient (all 3 seeds) but not MultiRoom at 2M steps: exploring
+  the true state space is not enough there within this budget.
+* **ICM** succeeds in only 1 of 3 seeds on DoorKey and explores very little on MultiRoom (7 distinct states
+  per episode, less than plain PPO): consistent with the spinning behaviour.
+* **The coefficient matters a lot**: Count goes from AUC 0.53 to 0.04 between 0.003 and 0.03; ICM collapses at 1.0.
+
+---
+
+## 2026-12-01 — Final runs: budget and sessions (to agree)
+
+Measured in the pilot (4 runs in parallel on the laptop), minutes per 2M steps: PPO ~35, Count ~41,
+RND ~71, ICM ~77. Estimated cost of the final runs with the planned budgets:
+
+| group | runs | budget | estimated time |
+|-------|------|--------|----------------|
+| core DoorKey-8x8 | 20 | 2M | ~5 h |
+| core MultiRoom-N4-S5 | 20 | 5M | ~12 h |
+| core KeyCorridorS3R3 | 20 | 10M | ~23 h |
+| noisy TV (DoorKey, 6 settings) | 30 | 2M | ~7 h |
+| ICM-pixels clean (DoorKey) | 5 | 2M | ~1.5 h |
+| **total** | **95** | | **~48 h ≈ 16 sessions of 3 h** |
+
+KeyCorridor alone is about half of the total. Options are listed in the chat/decision below.
 
 ---
 
