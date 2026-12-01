@@ -206,7 +206,9 @@ def train(cfg: Config) -> str:
     writer = None
 
     if os.path.exists(ckpt_path):  # ---------------- resume ---------------- #
-        ck = torch.load(ckpt_path, map_location=device, weights_only=False)
+        # load on the CPU: random-generator states must stay CPU tensors; load_state_dict below
+        # copies network and optimiser tensors to the training device
+        ck = torch.load(ckpt_path, map_location="cpu", weights_only=False)
         agent.load_state_dict(ck["agent"])
         optimizer.load_state_dict(ck["optimizer"])
         bonus.load_state_dict(ck["bonus"])

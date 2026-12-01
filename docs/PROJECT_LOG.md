@@ -464,6 +464,12 @@ resumed. Training was made **resumable** (`curiosity/train.py`, `--deadline`, `-
   and steps as an uninterrupted run;
 * GPU training is not bit-for-bit deterministic anyway, so a resumed run is as valid as any other run of the same seed.
 
+Fix found by the new test on the first session (2026-12-01): the checkpoint was loaded straight onto the GPU,
+which moved the saved random-generator states there too, and PyTorch only accepts them on the CPU
+(`TypeError: RNG state must be a torch.ByteTensor`). The checkpoint is now loaded on the CPU; networks and
+optimiser states are copied to the GPU when they are loaded into the models. No run had started (the session stops
+when a test fails), so no result is affected. The tag `v1.2-final-runs` points to the fixed commit.
+
 All 95 final runs are produced with the same code (tag **`v1.2-final-runs`**). Script: `scripts/final_session.bat`
 (see "Final runs" in ROADMAP.md).
 
