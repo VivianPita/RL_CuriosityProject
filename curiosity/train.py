@@ -6,6 +6,12 @@ Example:
 
 Writes ``<run_dir>/config.json``, ``progress.csv`` (one row per PPO update),
 ``model.pt`` and finally ``done.json``.
+
+Resumable: every ``--checkpoint-every`` updates, and when ``--deadline`` (unix time) is
+reached, the full training state is saved to ``checkpoint.pt`` (networks, optimisers,
+normalisers, statistics, random-number generators and the environments themselves).
+Running the same command again continues from there. Without ``--deadline`` a run
+simply goes to the end. ``checkpoint.pt`` is deleted when the run finishes.
 """
 from __future__ import annotations
 
@@ -25,7 +31,7 @@ import torch.nn as nn
 from torch.distributions import Categorical
 
 from .bonuses import METHODS, RND, make_bonus
-from .envs import ACTION_NAMES, TV_MODES, make_vec_env, resolve_env_id
+from .envs import ACTION_NAMES, TV_MODES, SyncVecEnv, make_vec_env, resolve_env_id
 from .models import ActorCritic
 from .utils import EMAMeanStd, RewardForwardFilter, RunningMeanStd, gae
 
@@ -81,6 +87,9 @@ class Config:
     icm_feat_norm: bool = True  # L2-normalise ICM features (False = original paper)
     # logging
     window: int = 100  # episodes in the rolling success/return window
+    # resuming (infrastructure only: does not change what is learned)
+    deadline: float = 0.0  # unix time; at the first update after it, save checkpoint.pt and stop (0 = never)
+    checkpoint_every: int = 200  # PPO updates between checkpoints (~400k steps; 0 = only at the deadline)
     save_model: bool = True
     extra: dict = field(default_factory=dict)
 
@@ -119,6 +128,25 @@ def set_seed(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
+
+
+def _save_checkpoint(path: str, state: dict) -> None:
+    tmp = path + ".tmp"
+    torch.save(state, tmp)
+    os.replace(tmp, path)  # atomic: a crash while saving never leaves a broken checkpoint
+
+
+def _rng_state() -> dict:
+    return {"torch": torch.get_rng_state(), "numpy": np.random.get_state(), "python": random.getstate(),
+            "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None}
+
+
+def _set_rng_state(st: dict) -> None:
+    torch.set_rng_state(st["torch"])
+    np.random.set_state(st["numpy"])
+    random.setstate(st["python"])
+    if st.get("cuda") is not None and torch.cuda.is_available():
+        torch.cuda.set_rng_state_all(st["cuda"])
 
 
 def train(cfg: Config) -> str:
@@ -173,11 +201,62 @@ def train(cfg: Config) -> str:
     next_obs = torch.as_tensor(obs_np, device=device)
 
     csv_path = os.path.join(cfg.run_dir, "progress.csv")
-    csv_file = open(csv_path, "w", newline="")
+    ckpt_path = os.path.join(cfg.run_dir, "checkpoint.pt")
+    global_step, start_update = 0, 1
     writer = None
-    global_step, start = 0, time.time()
 
-    for update in range(1, num_updates + 1):
+    if os.path.exists(ckpt_path):  # ---------------- resume ---------------- #
+        ck = torch.load(ckpt_path, map_location=device, weights_only=False)
+        agent.load_state_dict(ck["agent"])
+        optimizer.load_state_dict(ck["optimizer"])
+        bonus.load_state_dict(ck["bonus"])
+        if ck.get("bonus_opt") is not None:
+            bonus.opt.load_state_dict(ck["bonus_opt"])
+        for attr, val in ck.get("bonus_extra", {}).items():
+            setattr(bonus, attr, val)
+        int_rff, int_rms = ck["int_rff"], ck["int_rms"]
+        global_step, episodes, start_update = ck["global_step"], ck["episodes"], ck["update"] + 1
+        ep_ret, ep_len, ep_states = ck["ep_ret"], ck["ep_len"], ck["ep_states"]
+        window = deque(ck["window"], maxlen=cfg.window)
+        all_states = ck["all_states"]
+        if ck.get("envs") is not None and isinstance(envs, SyncVecEnv):
+            envs.close()
+            envs.envs = ck["envs"]
+            next_obs = torch.as_tensor(ck["next_obs"], device=device)
+            cur_keys = ck["cur_keys"]
+        else:  # environments could not be saved: continue from fresh episodes
+            ep_ret[:], ep_len[:] = 0.0, 0
+            ep_states = [{int(k)} for k in cur_keys]
+        _set_rng_state(ck["rng"])
+        print(f"resumed {cfg.run_dir} at step {global_step} (update {ck['update']}/{num_updates})", flush=True)
+        with open(csv_path, newline="") as f:
+            fieldnames = next(csv.reader(f))
+        csv_file = open(csv_path, "a", newline="")
+        writer = csv.DictWriter(csv_file, fieldnames=fieldnames)
+    else:
+        csv_file = open(csv_path, "w", newline="")
+    step0, start = global_step, time.time()
+
+    def checkpoint(update: int) -> None:
+        envs_state = None
+        if isinstance(envs, SyncVecEnv):
+            try:
+                import pickle
+                pickle.dumps(envs.envs)
+                envs_state = envs.envs
+            except Exception as e:  # noqa: BLE001
+                print("warning: environments not saved in the checkpoint:", e, flush=True)
+        extra = {a: getattr(bonus, a) for a in ("counts", "obs_rms") if hasattr(bonus, a)}
+        _save_checkpoint(ckpt_path, {
+            "update": update, "global_step": global_step, "episodes": episodes,
+            "agent": agent.state_dict(), "optimizer": optimizer.state_dict(), "bonus": bonus.state_dict(),
+            "bonus_opt": bonus.opt.state_dict() if hasattr(bonus, "opt") else None, "bonus_extra": extra,
+            "int_rff": int_rff, "int_rms": int_rms, "ep_ret": ep_ret, "ep_len": ep_len, "ep_states": ep_states,
+            "window": list(window), "all_states": all_states, "envs": envs_state,
+            "next_obs": next_obs.cpu().numpy(), "cur_keys": cur_keys, "rng": _rng_state(),
+        })
+
+    for update in range(start_update, num_updates + 1):
         if cfg.anneal_lr:
             optimizer.param_groups[0]["lr"] = cfg.lr * (1.0 - (update - 1.0) / num_updates)
 
@@ -316,7 +395,7 @@ def train(cfg: Config) -> str:
             "int_reward_raw_mean": float(np.mean(int_raw)),
             "int_reward_mean": float(np.mean(int_rew)),
             "ext_reward_mean": float(rew_buf.mean()),
-            "sps": int(global_step / (time.time() - start)),
+            "sps": int((global_step - step0) / max(time.time() - start, 1e-6)),
             **diag,
             **{k: float(np.mean(v)) for k, v in stats.items()},
             **{k: float(np.mean(v)) for k, v in bonus_stats.items()},
@@ -331,6 +410,16 @@ def train(cfg: Config) -> str:
                   f"succ {row['success_rate']:.2f} ret {row['return_mean']:.3f} "
                   f"states {row['distinct_states_total']} tv {row['tv_in_view_frac']:.2f} sps {row['sps']}",
                   flush=True)
+        if update < num_updates:
+            if cfg.deadline and time.time() >= cfg.deadline:
+                checkpoint(update)
+                csv_file.close()
+                envs.close()
+                print(f"PAUSED {cfg.run_dir} at step {global_step}: run the same command again to continue",
+                      flush=True)
+                return cfg.run_dir
+            if cfg.checkpoint_every and update % cfg.checkpoint_every == 0:
+                checkpoint(update)
 
     csv_file.close()
     envs.close()
@@ -340,6 +429,8 @@ def train(cfg: Config) -> str:
         if isinstance(bonus, RND):
             ckpt["rnd_obs_rms"] = bonus.obs_rms.state_dict()
         torch.save(ckpt, os.path.join(cfg.run_dir, "model.pt"))
+    if os.path.exists(ckpt_path):
+        os.remove(ckpt_path)
     with open(os.path.join(cfg.run_dir, "done.json"), "w") as f:
         json.dump({"global_step": global_step, "minutes": (time.time() - start) / 60}, f)
     return cfg.run_dir

@@ -64,7 +64,14 @@ python -m curiosity.sweep --group core --dry-run    # print the commands only
 
 # analysis: curves with 95% CI, summary table, noisy-TV degradation
 python -m curiosity.analyze --runs-root runs --out results
+
+# final runs in sessions of 3 hours (resumable; run the same command again to continue)
+python -m curiosity.sweep --group all --parallel 4 --session-hours 3
+python -m curiosity.analyze --runs-root runs --tags core noisy pixels --out results/final
 ```
+
+Training is resumable: `--deadline <unix time>` saves `checkpoint.pt` and stops at the first PPO update after that
+time; running the same command again continues the run. `--checkpoint-every N` also saves every N updates.
 
 Every `curiosity.train` flag can be passed through `curiosity.sweep` too (e.g. `--frame-stack 4`).
 Step budgets are in `curiosity/sweep.py` (`STEPS`); the starting intrinsic coefficients are in
@@ -106,6 +113,7 @@ Do not run the same group/seed on two machines.
 | `sanity_windows.bat` | week-1 check: PPO alone on DoorKey-5x5, 300k steps | `runs/sanity`, `results/sanity` |
 | `smoke_windows.bat` | every method on DoorKey-8x8, 200k steps, 4 in parallel | `runs_smoke/` (not tracked) |
 | `diagnose_windows.bat` | every method on DoorKey-8x8, 1M steps, then policy inspection (first diagnosis) | `diagnosis/` |
+| `final_session.bat` | roadmap steps 6–7: the 95 final runs, one ~3 h session per double-click, resumable; repeat until "ALL DONE" | `runs/core`, `runs/noisy`, `runs/pixels`, `results/final/` |
 | `pilot_session1…5_*.bat` | roadmap step 4 split into 5 sessions of ~3 h (see `docs/ROADMAP.md`) | `runs/pilot/`, `results/pilot/` |
 | `pilot_windows.bat` | the whole pilot in one go (~14 h, restartable) | `runs/pilot/`, `results/pilot/` |
 | `diagnose_v3_windows.bat` | roadmap steps 1–2: ICM with three forward-model learning rates, RND with per-pixel vs per-channel normalisation, 3 seeds, 1M steps | `diagnosis_v3/` |

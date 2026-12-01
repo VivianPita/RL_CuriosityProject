@@ -21,7 +21,8 @@ Examples
   python -m curiosity.sweep --group core --only-env doorkey --only-method icm --seeds 0 1
 
 Runs that already have ``done.json`` are skipped, so a sweep can be restarted
-after a Colab disconnect.
+after a Colab disconnect. With ``--session-hours H`` the sweep stops after about H hours:
+runs still going save a checkpoint and resume the next time the same command is run.
 """
 from __future__ import annotations
 
@@ -36,6 +37,7 @@ import time
 STEPS = {"doorkey5": 300_000, "doorkey": 2_000_000, "multiroom": 5_000_000, "keycorridor": 10_000_000,
          "multiroom6": 10_000_000, "keycorridor4": 20_000_000}
 SEEDS = [0, 1, 2, 3, 4]
+LAUNCH_MARGIN_S = 15 * 60  # do not start new runs in the last 15 minutes of a session
 
 
 def run_name(spec: dict) -> str:
@@ -134,6 +136,8 @@ def main(argv=None):
     p.add_argument("--only-method", nargs="*", default=None)
     p.add_argument("--steps-scale", type=float, default=1.0, help="multiply every step budget (e.g. 0.1 for a smoke test)")
     p.add_argument("--parallel", type=int, default=1, help="number of runs executed at the same time")
+    p.add_argument("--session-hours", type=float, default=0.0,
+                   help="stop after this many hours: running runs save a checkpoint and continue next time")
     p.add_argument("--dry-run", action="store_true")
     args, extra = p.parse_known_args(argv)  # unknown flags are forwarded to curiosity.train
 
@@ -150,6 +154,9 @@ def main(argv=None):
     if args.only_method:
         specs = [s for s in specs if s["method"] in args.only_method]
 
+    deadline = time.time() + args.session_hours * 3600 if args.session_hours > 0 else 0.0
+    if deadline:
+        extra = extra + ["--deadline", f"{deadline:.0f}"]
     todo = []
     for spec in specs:
         cmd = build_command(spec, args.runs_root, args.steps_scale, extra)
@@ -157,26 +164,44 @@ def main(argv=None):
         if os.path.exists(os.path.join(run_dir, "done.json")):
             continue
         todo.append((run_dir, cmd))
-    print(f"{len(specs)} runs in total, {len(todo)} still to do")
+    # paused runs (with a checkpoint) first, so that started work is finished before new work begins
+    todo.sort(key=lambda x: not os.path.exists(os.path.join(x[0], "checkpoint.pt")))
+    n_done = len(specs) - len(todo)
+    print(f"{len(specs)} runs in total: {n_done} finished, "
+          f"{sum(os.path.exists(os.path.join(d, 'checkpoint.pt')) for d, _ in todo)} paused, "
+          f"{len(todo)} still to do", flush=True)
     if args.dry_run:
         for _, cmd in todo:
             print(" ".join(cmd[1:]))
         return
 
     launched: list = []
-    for run_dir, cmd in todo:
+    not_started = 0
+    for i, (run_dir, cmd) in enumerate(todo):
         while sum(pr.poll() is None for _, pr in launched) >= args.parallel:
             time.sleep(2)
+        if deadline and time.time() > deadline - LAUNCH_MARGIN_S:
+            not_started = len(todo) - i  # too close to the end of the session: leave them for the next one
+            break
         os.makedirs(run_dir, exist_ok=True)
-        log = open(os.path.join(run_dir, "stdout.log"), "w")
+        log = open(os.path.join(run_dir, "stdout.log"), "a")
         print("launch:", run_dir, flush=True)
         launched.append((run_dir, subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)))
-    failed = 0
+    finished = paused = failed = 0
     for run_dir, pr in launched:
-        if pr.wait() != 0:
+        rc = pr.wait()
+        if os.path.exists(os.path.join(run_dir, "done.json")):
+            finished += 1
+        elif rc == 0:
+            paused += 1
+        else:
             failed += 1
-            print(f"FAILED ({pr.returncode}): {run_dir} -- see stdout.log")
-    print(f"sweep finished, {failed} failed runs")
+            print(f"FAILED ({rc}): {run_dir} -- see stdout.log")
+    total_done = n_done + finished
+    print(f"session over: {finished} runs finished, {paused} paused (they continue next time), "
+          f"{not_started} not started, {failed} failed runs")
+    print(f"PROGRESS: {total_done}/{len(specs)} runs finished"
+          + ("  -- ALL DONE" if total_done == len(specs) else ""), flush=True)
 
 
 if __name__ == "__main__":

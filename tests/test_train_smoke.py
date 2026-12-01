@@ -23,3 +23,24 @@ def test_train_and_inspect(tmp_path, method):
         summary = json.load(f)
     assert abs(sum(summary["action_frac"].values()) - 1.0) < 1e-6
     assert os.path.exists(os.path.join(run_dir, "inspect", "episode_0.gif"))
+
+
+@pytest.mark.parametrize("method", ["count", "rnd"])
+def test_pause_and_resume(tmp_path, method):
+    """A run stopped at its deadline resumes from checkpoint.pt and ends like an uninterrupted run."""
+    import csv
+    import time
+
+    run_dir = str(tmp_path / method)
+    common = dict(env="doorkey5", method=method, total_steps=128, num_envs=2, num_steps=16,
+                  num_minibatches=2, update_epochs=1, run_dir=run_dir)
+    train(Config(**common, deadline=time.time() - 1).finalize())  # stops after the first update
+    assert os.path.exists(os.path.join(run_dir, "checkpoint.pt"))
+    assert not os.path.exists(os.path.join(run_dir, "done.json"))
+    train(Config(**common).finalize())  # resumes and finishes
+    assert os.path.exists(os.path.join(run_dir, "done.json"))
+    assert not os.path.exists(os.path.join(run_dir, "checkpoint.pt"))
+    with open(os.path.join(run_dir, "progress.csv")) as f:
+        rows = list(csv.DictReader(f))
+    assert [int(r["update"]) for r in rows] == [1, 2, 3, 4]
+    assert int(rows[-1]["global_step"]) == 128

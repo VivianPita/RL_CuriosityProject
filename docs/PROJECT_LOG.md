@@ -9,7 +9,7 @@ Raw data for every entry is in the repo (paths given below).
 | Week | Plan | Status |
 |------|------|--------|
 | 1 | Infrastructure, PPO, throughput | ✅ code + tests · ✅ sanity check (PPO solves DoorKey-5x5) |
-| 2 | ICM, RND, Count, noisy TV | ✅ code + tests · ✅ smoke test · ✅ diagnosis · ✅ fixes · ✅ diagnosis v2 · ✅ diagnosis v3 · ✅ code frozen (`v1.0-frozen`) · ✅ pilot · ✅ coefficients fixed (`v1.1-final-config`) · ⏳ **final runs: budget to agree** |
+| 2 | ICM, RND, Count, noisy TV | ✅ code + tests · ✅ smoke test · ✅ diagnosis · ✅ fixes · ✅ diagnosis v2 · ✅ diagnosis v3 · ✅ code frozen (`v1.0-frozen`) · ✅ pilot · ✅ coefficients fixed (`v1.1-final-config`) · ✅ resumable training (`v1.2-final-runs`) · ⏳ **final runs** (roadmap steps 6–7) |
 | 3 | Pilot: tune `int_coef` on DoorKey | to do (after the diagnosis) |
 | 4–5 | Core runs, noisy TV, ICM-pixels | to do |
 | 6 | Report, demo | to do |
@@ -430,7 +430,7 @@ Set in `curiosity/train.py` (`DEFAULT_INT_COEF`), tag **`v1.1-final-config`**.
 
 ---
 
-## 2026-12-01 — Final runs: budget and sessions (to agree)
+## 2026-12-01 — Final runs: budget and sessions
 
 Measured in the pilot (4 runs in parallel on the laptop), minutes per 2M steps: PPO ~35, Count ~41,
 RND ~71, ICM ~77. Estimated cost of the final runs with the planned budgets:
@@ -444,7 +444,28 @@ RND ~71, ICM ~77. Estimated cost of the final runs with the planned budgets:
 | ICM-pixels clean (DoorKey) | 5 | 2M | ~1.5 h |
 | **total** | **95** | | **~48 h ≈ 16 sessions of 3 h** |
 
-KeyCorridor alone is about half of the total. Options are listed in the chat/decision below.
+KeyCorridor alone is about half of the total.
+
+### Decision
+
+* **Option 1: the full plan** (budgets unchanged: 2M / 5M / 10M steps, 5 seeds), **on the group laptop only**,
+  deadline for the whole project: mid-January 2027
+* Work split into **sessions of ~3 hours**, as long as this does not change the results.
+
+Because single KeyCorridor runs of ICM and RND take 6–6.5 h, sessions of 3 h need runs that can be paused and
+resumed. Training was made **resumable** (`curiosity/train.py`, `--deadline`, `--checkpoint-every`;
+`curiosity/sweep.py --session-hours`):
+
+* the checkpoint stores everything needed to continue the same run: networks and optimisers (PPO and the bonus),
+  intrinsic-reward normalisers, Count table and RND observation statistics, episode statistics, the random-number
+  generators and **the environments themselves** (pickled), so a paused run continues the same episodes;
+* this is infrastructure only: **the methods, hyperparameters and coefficients are unchanged** (`v1.1-final-config`);
+* a new test pauses a run after its first update, resumes it and checks that it ends with the same number of updates
+  and steps as an uninterrupted run;
+* GPU training is not bit-for-bit deterministic anyway, so a resumed run is as valid as any other run of the same seed.
+
+All 95 final runs are produced with the same code (tag **`v1.2-final-runs`**). Script: `scripts/final_session.bat`
+(see "Final runs" in ROADMAP.md).
 
 ---
 

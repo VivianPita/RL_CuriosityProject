@@ -30,7 +30,7 @@ GRID_POINTS = 200
 LAST_FRAC = 0.1
 
 
-def load_runs(runs_root: str) -> list[dict]:
+def load_runs(runs_root: str, tags=None) -> list[dict]:
     runs = []
     for dirpath, _, files in os.walk(runs_root):
         if "config.json" not in files or "progress.csv" not in files:
@@ -42,6 +42,8 @@ def load_runs(runs_root: str) -> list[dict]:
         except pd.errors.EmptyDataError:
             continue
         if df.empty:
+            continue
+        if tags and cfg.get("tag", "default") not in tags:
             continue
         label = cfg["method"] + ("-obs" if cfg["method"] == "count" and cfg.get("count_on") == "obs" else "")
         tag = cfg.get("tag", "default")
@@ -189,9 +191,10 @@ def main(argv=None):
     p.add_argument("--runs-root", default="runs")
     p.add_argument("--out", default="results")
     p.add_argument("--no-plots", action="store_true")
+    p.add_argument("--tags", nargs="*", default=None, help="only runs with these tags (e.g. core noisy pixels)")
     args = p.parse_args(argv)
 
-    runs = load_runs(args.runs_root)
+    runs = load_runs(args.runs_root, args.tags)
     if not runs:
         raise SystemExit(f"no runs found under {args.runs_root}")
     os.makedirs(args.out, exist_ok=True)
