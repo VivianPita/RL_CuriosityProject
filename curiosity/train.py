@@ -231,8 +231,18 @@ def train(cfg: Config) -> str:
             ep_states = [{int(k)} for k in cur_keys]
         _set_rng_state(ck["rng"])
         print(f"resumed {cfg.run_dir} at step {global_step} (update {ck['update']}/{num_updates})", flush=True)
+        # drop rows logged after the checkpoint (a session killed between two periodic checkpoints):
+        # those updates are run again now, so keeping them would duplicate them
         with open(csv_path, newline="") as f:
-            fieldnames = next(csv.reader(f))
+            reader = csv.reader(f)
+            fieldnames = next(reader)
+            u_col = fieldnames.index("update")
+            kept = [r for r in reader if r and int(float(r[u_col])) <= ck["update"]]
+        with open(csv_path + ".tmp", "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(fieldnames)
+            w.writerows(kept)
+        os.replace(csv_path + ".tmp", csv_path)
         csv_file = open(csv_path, "a", newline="")
         writer = csv.DictWriter(csv_file, fieldnames=fieldnames)
     else:

@@ -473,6 +473,34 @@ when a test fails), so no result is affected. The tag `v1.2-final-runs` points t
 All 95 final runs are produced with the same code (tag **`v1.2-final-runs`**). Script: `scripts/final_session.bat`
 (see "Final runs" in ROADMAP.md).
 
+## 2026-12-02 — First 3 final sessions checked; run check script
+
+**Check of sessions 1–3** (28/95 runs finished, 2 paused, 0 failed): every finished run has exactly the planned
+number of updates (976 on DoorKey, 2441 on MultiRoom), updates are consecutive with no repeats or gaps, also in the
+8 runs that were paused and resumed once (ICM DoorKey s2–s4, RND DoorKey s0, PPO MultiRoom s0–s3); no Python
+errors; every run uses the coefficients chosen by the pilot. Early results (not final):
+
+| Env | Method | Seeds | Final success (mean) | Min – max over seeds |
+|---|---|---|---|---|
+| DoorKey | PPO | 5 | 0.62 | 0.02 – 1.00 |
+| DoorKey | Count | 5 | 0.98 | 0.89 – 1.00 |
+| DoorKey | ICM | 5 | 0.40 | 0 – 1.00 |
+| DoorKey | RND | 5 | 0.80 | 0 – 1.00 |
+| MultiRoom | PPO | 5 | 0.00 | 0 – 0 |
+| MultiRoom | Count | 3 of 5 | 0.13 | 0 – 0.36 |
+
+(Final success = mean `success_rate` over the last 10% of training.) With 5 seeds the spread between seeds is large
+for PPO, ICM and RND on DoorKey: this is why the final runs use 5 seeds instead of the 3 of the pilot.
+
+**New script `scripts/check_runs.bat`** (`curiosity/check_runs.py`, test `tests/test_check_runs.py`): the same
+technical checks, run locally between sessions; it prints OK or the problems (see "Final runs" in ROADMAP.md).
+
+**Fix found while writing it**: if a session is killed abruptly (window closed, PC switched off) between two
+periodic checkpoints, `progress.csv` keeps rows logged after the last checkpoint; on resume those updates are run
+again and would have been logged twice. On resume, rows after the checkpoint are now dropped before continuing.
+This had not happened in any run so far (all pauses were clean, at the session deadline), so no result is
+affected; the pause/resume test now covers this case. Infrastructure only: methods and hyperparameters unchanged.
+
 ---
 
 ## How to add an entry

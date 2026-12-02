@@ -78,3 +78,11 @@ How to use it: double-click `scripts/final_session.bat`, wait for "Sessione fini
 `PROGRESS: 95/95 runs finished -- ALL DONE`. Sessions can be days apart. Closing the window in the middle of a
 session loses at most the work since the last periodic checkpoint (every ~400k steps) of the runs in progress.
 Each session ends by refreshing the plots in `results/final/`.
+
+**Check between sessions**: after a session (never while one is running) double-click `scripts/check_runs.bat`.
+It changes nothing: it reads every run folder and prints `OK - nessun problema trovato.`, or, for each run with a
+problem, what is wrong (updates repeated or missing across a pause, a finished run with the wrong number of updates,
+a Python error in `stdout.log`, NaN losses, a run stopped without a checkpoint, failed runs in the last session).
+The output is also saved in `check_log.txt`. If it prints a problem, send it before starting the next session.
+A full analysis of the results is done at milestones: first KeyCorridor runs, first noisy-TV runs, first
+ICM-pixels runs, and at the end.

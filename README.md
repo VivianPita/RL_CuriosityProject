@@ -114,6 +114,7 @@ Do not run the same group/seed on two machines.
 | `smoke_windows.bat` | every method on DoorKey-8x8, 200k steps, 4 in parallel | `runs_smoke/` (not tracked) |
 | `diagnose_windows.bat` | every method on DoorKey-8x8, 1M steps, then policy inspection (first diagnosis) | `diagnosis/` |
 | `final_session.bat` | roadmap steps 6–7: the 95 final runs, one ~3 h session per double-click, resumable; repeat until "ALL DONE" | `runs/core`, `runs/noisy`, `runs/pixels`, `results/final/` |
+| `check_runs.bat` | technical check of the final runs between two sessions (pauses/resumes, errors, NaN); prints OK or the problems | `check_log.txt` (not tracked) |
 | `pilot_session1…5_*.bat` | roadmap step 4 split into 5 sessions of ~3 h (see `docs/ROADMAP.md`) | `runs/pilot/`, `results/pilot/` |
 | `pilot_windows.bat` | the whole pilot in one go (~14 h, restartable) | `runs/pilot/`, `results/pilot/` |
 | `diagnose_v3_windows.bat` | roadmap steps 1–2: ICM with three forward-model learning rates, RND with per-pixel vs per-channel normalisation, 3 seeds, 1M steps | `diagnosis_v3/` |

@@ -18,5 +18,6 @@ diagnose_v2_log.txt
 diagnose_v3_log.txt
 pilot_log.txt
 final_log.txt
+check_log.txt
 runs/**/checkpoint.pt
 runs/**/checkpoint.pt.tmp

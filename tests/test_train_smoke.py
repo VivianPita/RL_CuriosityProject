@@ -37,6 +37,12 @@ def test_pause_and_resume(tmp_path, method):
     train(Config(**common, deadline=time.time() - 1).finalize())  # stops after the first update
     assert os.path.exists(os.path.join(run_dir, "checkpoint.pt"))
     assert not os.path.exists(os.path.join(run_dir, "done.json"))
+    # a session killed after the checkpoint leaves extra rows: they must be dropped on resume
+    with open(os.path.join(run_dir, "progress.csv"), newline="") as f:
+        extra = list(csv.DictReader(f))[-1]
+    extra["update"], extra["global_step"] = "2", "64"
+    with open(os.path.join(run_dir, "progress.csv"), "a", newline="") as f:
+        csv.DictWriter(f, fieldnames=list(extra.keys())).writerow(extra)
     train(Config(**common).finalize())  # resumes and finishes
     assert os.path.exists(os.path.join(run_dir, "done.json"))
     assert not os.path.exists(os.path.join(run_dir, "checkpoint.pt"))
