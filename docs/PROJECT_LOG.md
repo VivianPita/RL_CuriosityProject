@@ -523,7 +523,7 @@ of the 95% t-interval; "solved" = seeds with final success > 0.5.
 | MultiRoom-N4-S5 | 0.00 (0/5) | 0.28 ± 0.53 (1/5) | 0.00 (0/5) | **1.00 ± 0.00 (5/5)** |
 | KeyCorridorS3R3 | 0.01 (0/5) | 0.00 (0/5) | 0.00 (0/5) | **1.00 ± 0.00 (5/5)** |
 
-* RND is the only method that solves the two harder environments, every seed, MultiRoom in ~1 M steps and
+* RND solves the two harder environments on every seed (no other method more than 1/5), MultiRoom in ~1 M steps and
   KeyCorridor in ~1.9 M of 10 M.
 * Count visits by far the most distinct states per episode on KeyCorridor (147 vs 26–31) but never solves it:
   exploring every state is not the same as finding the key → door → ball sequence.

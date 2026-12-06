@@ -36,7 +36,7 @@ The TV only changes observations. Rewards, dynamics and the true-state hash used
 Full tables: [`results/final/summary.md`](results/final/summary.md) and
 [`results/final/degradation.md`](results/final/degradation.md); discussion in `docs/PROJECT_LOG.md` (2026-12-06).
 
-* **Without the TV**, RND is the only method that solves MultiRoom-N4-S5 and KeyCorridorS3R3 (5/5 seeds each);
+* **Without the TV**, RND solves MultiRoom-N4-S5 and KeyCorridorS3R3 on all 5 seeds (no other method more than 1/5);
   Count is best on DoorKey-8x8; ICM never solves the two harder environments.
 * **With the local noisy TV**, RND collapses: success 0/5 seeds, the agent keeps the TV in view 98% of the time
   and stops walking. Counting raw observations (Count-pixels) is captured the same way. Count on the true state,
