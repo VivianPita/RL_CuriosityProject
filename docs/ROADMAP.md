@@ -15,9 +15,9 @@ are rough. Steps 6–7 can be split across the laptop, Colab and other members' 
 | 3 | **Freeze the code**: pick ICM `bonus_lr` and RND normalisation from steps 1–2; from here on no change to the methods | decision | — | tag `v1.0-frozen` in git | — | ✅ done (Count kept as ideal reference; pilot option 2) |
 | 4 | **Pilot**: tune `int_coef` per bonus, 3 seeds: full grid on DoorKey-8x8, then the 2 best values per bonus checked on MultiRoom-N4-S5 | tuning | `scripts/pilot_session1…5_*.bat` (5 sessions of ~2.5–3.5 h) or `scripts/pilot_windows.bat` (all at once) | `runs/pilot/`, `results/pilot/` | ~14–16 h | ✅ done |
 | 5 | **Fix the coefficients** chosen by the pilot as defaults (`DEFAULT_INT_COEF`, printed by `pilot_select --final`) | decision | — | commit + tag `v1.1-final-config` | — | ✅ done: Count 0.003, ICM 0.05, RND 0.05 (ICM-pixels 0.05) |
-| 6 | **Core**: 3 environments × {none, count, ICM, RND} × 5 seeds | **final** | `scripts/final_session.bat` (group `all`, sessions of 3 h) | `runs/core/`, `results/final/` | ~40 h | ⏳ ready to run |
-| 7 | **Noisy TV + ICM-pixels**: DoorKey with the noisy TV, all methods + ICM-pixels, 5 seeds | **final** | same script | `runs/noisy/`, `runs/pixels/`, `results/final/` | ~8 h | ⏳ ready to run |
-| 8 | **Analysis, report, demo** | final | `python -m curiosity.analyze --runs-root runs --out results` | `results/` | — | to do |
+| 6 | **Core**: 3 environments × {none, count, ICM, RND} × 5 seeds | **final** | `scripts/final_session.bat` (group `all`, sessions of 3 h) | `runs/core/`, `results/final/` | ~40 h | ✅ done (60 runs, 19 sessions in total with step 7) |
+| 7 | **Noisy TV + ICM-pixels**: DoorKey with the noisy TV, all methods + ICM-pixels, 5 seeds | **final** | same script | `runs/noisy/`, `runs/pixels/`, `results/final/` | ~8 h | ✅ done (35 runs) |
+| 8 | **Analysis, report, demo** | final | `python -m curiosity.analyze --runs-root runs --tags core noisy pixels --out results/final` + `python -m curiosity.final_figures --runs-root runs --out results/final` | `results/final/` | — | 🟡 analysis done (see PROJECT_LOG, 2026-12-06); report and demo GIFs to do |
 
 ## Why steps 1–5 come first
 

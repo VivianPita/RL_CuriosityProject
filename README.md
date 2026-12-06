@@ -31,6 +31,21 @@ plus `doorkey5` (DoorKey-5x5) as a sanity check and the harder `multiroom6` (Mul
 The TV only changes observations. Rewards, dynamics and the true-state hash used for counting and for the
 "distinct states" metric are unaffected.
 
+## Results (final runs, 95 runs, 5 seeds each)
+
+Full tables: [`results/final/summary.md`](results/final/summary.md) and
+[`results/final/degradation.md`](results/final/degradation.md); discussion in `docs/PROJECT_LOG.md` (2026-12-06).
+
+* **Without the TV**, RND is the only method that solves MultiRoom-N4-S5 and KeyCorridorS3R3 (5/5 seeds each);
+  Count is best on DoorKey-8x8; ICM never solves the two harder environments.
+* **With the local noisy TV**, RND collapses: success 0/5 seeds, the agent keeps the TV in view 98% of the time
+  and stops walking. Counting raw observations (Count-pixels) is captured the same way. Count on the true state,
+  ICM-pixels and plain PPO are not attracted by the TV; ICM is inconclusive (wide interval).
+
+![Noisy TV](results/final/fig1_noisy_tv.png)
+![Core](results/final/fig2_core_curves.png)
+![RND and the TV](results/final/fig3_rnd_distraction.png)
+
 ## Setup
 
 ```bash
@@ -159,6 +174,8 @@ curiosity/
   train.py     PPO training loop and CLI
   sweep.py     experiment matrix and runner
   analyze.py   aggregation, plots, tables (no torch needed)
+  final_figures.py  the 3 summary figures of the report and the per-seed DoorKey table (no torch needed)
+  check_runs.py     health check of the runs between sessions
   inspect_policy.py  replay a trained agent: actions, heatmap, GIF
   pilot_select.py    choose int_coef from the pilot runs (rules in docs/ROADMAP.md)
   utils.py     running statistics, GAE

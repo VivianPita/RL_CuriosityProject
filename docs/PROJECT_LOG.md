@@ -501,6 +501,72 @@ again and would have been logged twice. On resume, rows after the checkpoint are
 This had not happened in any run so far (all pauses were clean, at the session deadline), so no result is
 affected; the pause/resume test now covers this case. Infrastructure only: methods and hyperparameters unchanged.
 
+## 2026-12-06 — Final results: 95/95 runs (roadmap steps 6–7)
+
+**Script**: `scripts/final_session.bat`, 19 sessions of ~3 h between 2026-12-01 and 2026-12-06, 0 failed runs;
+`scripts/check_runs.bat` OK on all 95 runs (updates consecutive across every pause/resume, finished runs have
+exactly the planned number of updates, no errors, no NaN). Code: tag `v1.2-final-runs` + the resume fix of
+2026-12-02. **Data**: `runs/core/`, `runs/noisy/`, `runs/pixels/` (config, progress.csv, done.json).
+**Tables and figures**: `results/final/` (`summary.md`, `degradation.md`, `per_seed_doorkey.csv`,
+`fig1_noisy_tv.png`, `fig2_core_curves.png`, `fig3_rnd_distraction.png`, per-environment curves), made with
+`python -m curiosity.analyze --runs-root runs --tags core noisy pixels --out results/final` and
+`python -m curiosity.final_figures --runs-root runs --out results/final`.
+
+Numbers: final success = mean success rate over the last 10% of training, per seed; mean over 5 seeds ± half-width
+of the 95% t-interval; "solved" = seeds with final success > 0.5.
+
+### Core: no TV (3 environments × 4 methods × 5 seeds)
+
+| Env | PPO | Count | ICM | RND |
+|---|---|---|---|---|
+| DoorKey-8x8 | 0.62 ± 0.53 (3/5) | **0.98 ± 0.06 (5/5)** | 0.40 ± 0.68 (2/5) | 0.80 ± 0.55 (4/5) |
+| MultiRoom-N4-S5 | 0.00 (0/5) | 0.28 ± 0.53 (1/5) | 0.00 (0/5) | **1.00 ± 0.00 (5/5)** |
+| KeyCorridorS3R3 | 0.01 (0/5) | 0.00 (0/5) | 0.00 (0/5) | **1.00 ± 0.00 (5/5)** |
+
+* RND is the only method that solves the two harder environments, every seed, MultiRoom in ~1 M steps and
+  KeyCorridor in ~1.9 M of 10 M.
+* Count visits by far the most distinct states per episode on KeyCorridor (147 vs 26–31) but never solves it:
+  exploring every state is not the same as finding the key → door → ball sequence.
+* ICM visits fewer states than PPO alone on MultiRoom (7 vs 18) and KeyCorridor (14 vs 31): the spinning in
+  place found in the diagnoses (2026-11) persists with the final configuration.
+
+### Noisy TV: DoorKey-8x8, local TV vs no TV (5 seeds)
+
+| Method | Success, no TV | Success, TV | AUC ratio TV/no TV (bootstrap 95% CI) | TV in view (with TV) |
+|---|---|---|---|---|
+| PPO | 0.62 (3/5) | 0.61 (3/5) | 1.72 [0.39, 8.86] | 0.35 |
+| Count (true state) | 0.98 (5/5) | 0.76 (4/5) | 1.07 [0.47, 1.85] | 0.35 |
+| Count (pixels) | — | **0.00 (0/5)** | — | **0.84** |
+| ICM | 0.40 (2/5) | 0.20 (1/5) | 0.52 [0.00, 76.9] | 0.40 |
+| ICM-pixels | 0.60 (3/5) | 0.93 (5/5) | 1.07 [0.45, 3.82] | 0.35 |
+| RND | 0.80 (4/5) | **0.00 (0/5)** | **0.009 [0.004, 0.020]** | **0.98** |
+
+* **RND gets distracted, completely.** All 5 seeds stop solving the task; by ~0.75 M steps the agent keeps the
+  TV in view 98% of the time (PPO: 35%), and its actions switch from walking (`forward` 49% without TV) to the
+  actions that do not move it (`pickup`, `drop`, `toggle`, `done`, ~94% together; `forward` 0%): it parks in front
+  of the TV and watches. The ratio interval excludes 1 by a wide margin: this is the clearest result of the project.
+* **Count on raw observations** (control) is captured the same way (TV in view 84%, success 0): every noisy frame
+  is a new observation, so its count stays at 1. **Count on the true state** ignores the TV by construction and
+  is not attracted (35% TV in view, same as PPO); its drop from 5/5 to 4/5 seeds is within noise (ratio CI
+  includes 1).
+* **ICM** is inconclusive: 1/5 seeds with TV vs 2/5 without, slightly more TV in view (40%), but the interval is
+  very wide because ICM already fails on most seeds without TV.
+* **ICM-pixels is not distracted** in our setting (TV in view 35%, success 0.93). Possible reason, not tested:
+  the TV covers one 8×8 tile of the 56×56 image (~2% of the pixels), so its unpredictability is a small part of
+  the forward model's pixel error, whereas RND normalises every pixel separately (per-pixel statistics, clip ±5),
+  which turns the noisy tile into a large, always-new input. This is a hypothesis to state as such in the report.
+
+**Answer to the project question** ("Does curiosity get distracted?"): yes for novelty bonuses that look at raw
+observations — RND and counting pixels — which are fully captured by a local noisy TV on DoorKey-8x8; no for a
+count on the true state and, in this setting, for both ICM variants. RND is at the same time the best explorer
+without the TV, so the trade-off is sharp.
+
+**Limits to state in the report**: 5 seeds and a success rate that is mostly 0 or 1 per seed give wide intervals
+(only RND's and Count-pixels' collapses are clear-cut); one TV size and one environment for the noisy-TV test;
+ICM features and RND observation normalisation as chosen in the diagnoses (2026-11).
+
+**Next (step 8)**: demo GIFs with `curiosity.inspect_policy` (RND with TV, RND without TV, Count), report, slides.
+
 ---
 
 ## How to add an entry
