@@ -1,0 +1,32 @@
+{
+  "run": "runs\\noisy\\doorkey__count__tv-local__s1",
+  "env": "doorkey",
+  "method": "count",
+  "tv": "local",
+  "episodes": 20,
+  "policy": "stochastic",
+  "success_rate": 1.0,
+  "return_mean": 0.9729296875,
+  "length_mean": 19.25,
+  "distinct_states_mean": 20.15,
+  "noop_frac_mean": 0.0,
+  "effective_toggles_mean": 1.0,
+  "action_frac": {
+    "left": 0.04935064935064935,
+    "right": 0.22597402597402597,
+    "forward": 0.6207792207792208,
+    "pickup": 0.05194805194805195,
+    "drop": 0.0,
+    "toggle": 0.05194805194805195,
+    "done": 0.0
+  },
+  "int_reward_by_action": {
+    "left": null,
+    "right": null,
+    "forward": null,
+    "pickup": null,
+    "drop": null,
+    "toggle": null,
+    "done": null
+  }
+}

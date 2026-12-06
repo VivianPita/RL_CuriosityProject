@@ -1,0 +1,32 @@
+{
+  "run": "runs\\core\\doorkey__rnd__tv-none__s0",
+  "env": "doorkey",
+  "method": "rnd",
+  "tv": "none",
+  "episodes": 20,
+  "policy": "stochastic",
+  "success_rate": 1.0,
+  "return_mean": 0.9731406249999999,
+  "length_mean": 19.1,
+  "distinct_states_mean": 20.0,
+  "noop_frac_mean": 0.004232804232804232,
+  "effective_toggles_mean": 1.0,
+  "action_frac": {
+    "left": 0.05235602094240838,
+    "right": 0.21727748691099477,
+    "forward": 0.6204188481675392,
+    "pickup": 0.05759162303664921,
+    "drop": 0.0,
+    "toggle": 0.05235602094240838,
+    "done": 0.0
+  },
+  "int_reward_by_action": {
+    "left": 0.0004327020204073051,
+    "right": 0.0004649016318580834,
+    "forward": 0.00032711035262626047,
+    "pickup": 0.0003791124373409812,
+    "drop": null,
+    "toggle": 0.00014826251317572313,
+    "done": null
+  }
+}

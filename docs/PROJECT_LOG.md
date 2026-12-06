@@ -567,6 +567,52 @@ ICM features and RND observation normalisation as chosen in the diagnoses (2026-
 
 **Next (step 8)**: demo GIFs with `curiosity.inspect_policy` (RND with TV, RND without TV, Count), report, slides.
 
+## 2026-12-06 — Demo replays, report and slides (roadmap step 8)
+
+**Script**: `scripts/demo_windows.bat` (first runs the replay test, then `curiosity.inspect_policy` on 8 final
+agents, 20 episodes each, stochastic policy, evaluation seeds from 10000). **Output**: `results/demo/<agent>/`
+(`episode_0.gif`, `actions.png`, `heatmap.png`, `int_reward.png` for learned bonuses, `summary.json`) and
+`results/demo/fig4_demo_frames.png` (two frames for the report).
+
+**Fix to the replay GIFs** (`curiosity/inspect_policy.py`): the first version drew only MiniGrid's full map, where
+the noisy TV does not exist (it lives only in the observation), so RND's GIF showed an agent standing still for no
+visible reason. Each frame now has two panels: the full map with the TV cell outlined in magenta (noise while it is
+in the agent's view) and, beside it, the 56×56 image the agent receives. Drawing only; the agents, the statistics
+and every training result are unchanged.
+
+| Agent (seed) | Success (20 ep.) | Mean length | Steps not moving | Behaviour |
+|---|---|---|---|---|
+| RND, DoorKey, no TV (s0) | 20/20 | 19 | 0% | key, door, goal |
+| RND, DoorKey, TV (s0) | 0/20 | 640 (limit) | 92% | turns to the TV and stays facing it |
+| Count, DoorKey, TV (s1) | 20/20 | 19 | 0% | solves, TV ignored |
+| Count-pixels, DoorKey, TV (s0) | 0/20 | 640 (limit) | 99% | stays facing the TV |
+| ICM-pixels, DoorKey, TV (s0) | 20/20 | 19 | 0% | solves, TV ignored |
+| ICM, MultiRoom (s0) | 0/20 | 120 (limit) | 0% | 99% of actions are turns: spins in place |
+| RND, MultiRoom (s0) | 20/20 | 39 | 0% | opens every door, reaches the goal |
+| RND, KeyCorridor (s0) | 20/20 | 24 | 0% | key, door, ball |
+
+The replays confirm the training metrics: RND and the frame count park in front of the TV, the other bonuses go
+past it; ICM's poor exploration on MultiRoom is spinning in place.
+
+**Report and slides** (English) drafted from these results: abstract, methods, setup, results with and without
+the TV, behaviour of the trained agents, discussion, limitations, references, plus a section on the
+**differences from the original ICM paper** (Pathak et al. 2017), checked against the paper:
+
+| Aspect | Pathak et al. (2017) | This project |
+|---|---|---|
+| RL algorithm | A3C (policy loss weight λ = 0.1, β = 0.2) | PPO with extrinsic and intrinsic value heads, β = 0.2 |
+| Environments | VizDoom (MyWayHome), Super Mario Bros | MiniGrid DoorKey-8x8, MultiRoom-N4-S5, KeyCorridorS3R3 |
+| Observations | 42×42 grayscale, 4 stacked frames | 56×56 RGB egocentric, 1 frame |
+| Methods | ICM, ICM-pixels, A3C, VIME, TRPO | ICM, ICM-pixels, PPO, RND, true-state count, frame count |
+| Bonus scale | fixed η | running-std normalisation, coefficient tuned per method in the pilot |
+| ICM features | unnormalised | L2-normalised (2026-11-30 diagnosis) |
+| Noise | fixed white noise over 40% of the image, always visible | local TV in one cell (~2% of the image), can be sought |
+| Statistics | learning curves | 5 seeds, 95% t-intervals, bootstrap AUC ratio |
+
+The paper tests whether ICM ignores noise it is forced to see (ICM-pixels fails there, ICM does not); this project
+tests whether a bonus pulls the agent toward noise it can choose to watch. It is an extension, not a reproduction;
+`--tv global` (fixed noise) is implemented but not in the final runs.
+
 ---
 
 ## How to add an entry

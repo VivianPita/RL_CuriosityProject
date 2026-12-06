@@ -1,0 +1,32 @@
+{
+  "run": "runs\\core\\multiroom__icm__tv-none__s0",
+  "env": "multiroom",
+  "method": "icm",
+  "tv": "none",
+  "episodes": 20,
+  "policy": "stochastic",
+  "success_rate": 0.0,
+  "return_mean": 0.0,
+  "length_mean": 120.0,
+  "distinct_states_mean": 6.25,
+  "noop_frac_mean": 0.0,
+  "effective_toggles_mean": 0.0,
+  "action_frac": {
+    "left": 0.48,
+    "right": 0.5095833333333334,
+    "forward": 0.010416666666666666,
+    "pickup": 0.0,
+    "drop": 0.0,
+    "toggle": 0.0,
+    "done": 0.0
+  },
+  "int_reward_by_action": {
+    "left": 0.1506378700368158,
+    "right": 0.24215435714537822,
+    "forward": 0.019128982909023762,
+    "pickup": null,
+    "drop": null,
+    "toggle": null,
+    "done": null
+  }
+}

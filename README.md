@@ -143,7 +143,13 @@ python -m curiosity.inspect_policy --run-dir runs/core/doorkey__icm__tv-none__s0
 ```
 
 Writes `inspect/` inside the run folder: action frequencies, a visit heatmap, the intrinsic reward along an
-episode, a GIF of one episode and `summary.json`.
+episode, a GIF of one episode and `summary.json`. The GIF has two panels: left, the full map (with a noisy TV, its
+cell is outlined in magenta and shows noise while it is in the agent's view); right, the image the agent receives.
+
+Replays of 8 final agents (RND with and without the TV, Count, Count-pixels, ICM-pixels, ICM on MultiRoom, RND on
+MultiRoom and KeyCorridor) are in [`results/demo/`](results/demo), made with `scripts/demo_windows.bat`.
+
+![RND watching the TV, Count ignoring it](results/demo/fig4_demo_frames.png)
 
 ## Implementation notes
 

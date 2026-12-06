@@ -1,0 +1,32 @@
+{
+  "run": "runs\\core\\multiroom__rnd__tv-none__s0",
+  "env": "multiroom",
+  "method": "rnd",
+  "tv": "none",
+  "episodes": 20,
+  "policy": "stochastic",
+  "success_rate": 1.0,
+  "return_mean": 0.709,
+  "length_mean": 38.8,
+  "distinct_states_mean": 39.8,
+  "noop_frac_mean": 0.0,
+  "effective_toggles_mean": 5.0,
+  "action_frac": {
+    "left": 0.32603092783505155,
+    "right": 0.0,
+    "forward": 0.5451030927835051,
+    "pickup": 0.0,
+    "drop": 0.0,
+    "toggle": 0.12886597938144329,
+    "done": 0.0
+  },
+  "int_reward_by_action": {
+    "left": 0.0006453080355719936,
+    "right": null,
+    "forward": 0.0001687337649601468,
+    "pickup": null,
+    "drop": null,
+    "toggle": 0.000566087418992538,
+    "done": null
+  }
+}

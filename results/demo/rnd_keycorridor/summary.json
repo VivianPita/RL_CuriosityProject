@@ -1,0 +1,32 @@
+{
+  "run": "runs\\core\\keycorridor__rnd__tv-none__s0",
+  "env": "keycorridor",
+  "method": "rnd",
+  "tv": "none",
+  "episodes": 20,
+  "policy": "stochastic",
+  "success_rate": 1.0,
+  "return_mean": 0.9200000000000002,
+  "length_mean": 24.0,
+  "distinct_states_mean": 25.0,
+  "noop_frac_mean": 0.0,
+  "effective_toggles_mean": 3.25,
+  "action_frac": {
+    "left": 0.16666666666666666,
+    "right": 0.21041666666666667,
+    "forward": 0.3625,
+    "pickup": 0.08333333333333333,
+    "drop": 0.041666666666666664,
+    "toggle": 0.13541666666666666,
+    "done": 0.0
+  },
+  "int_reward_by_action": {
+    "left": 0.0007273794662978617,
+    "right": 0.0010733508471356898,
+    "forward": 0.0003958313919433383,
+    "pickup": 0.00011661050516522664,
+    "drop": 0.0012856270943302662,
+    "toggle": 0.0006422357837436721,
+    "done": null
+  }
+}

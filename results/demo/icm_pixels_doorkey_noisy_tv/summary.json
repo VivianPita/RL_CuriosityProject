@@ -1,0 +1,32 @@
+{
+  "run": "runs\\noisy\\doorkey__icm_pixels__tv-local__s0",
+  "env": "doorkey",
+  "method": "icm_pixels",
+  "tv": "local",
+  "episodes": 20,
+  "policy": "stochastic",
+  "success_rate": 1.0,
+  "return_mean": 0.9731406249999999,
+  "length_mean": 19.1,
+  "distinct_states_mean": 20.0,
+  "noop_frac_mean": 0.0,
+  "effective_toggles_mean": 1.0,
+  "action_frac": {
+    "left": 0.07068062827225131,
+    "right": 0.20418848167539266,
+    "forward": 0.6204188481675392,
+    "pickup": 0.05235602094240838,
+    "drop": 0.0,
+    "toggle": 0.05235602094240838,
+    "done": 0.0
+  },
+  "int_reward_by_action": {
+    "left": 0.002465913195515491,
+    "right": 0.002200812692255847,
+    "forward": 0.00013655526395134367,
+    "pickup": 0.0005440563296360779,
+    "drop": null,
+    "toggle": 0.009147840179502964,
+    "done": null
+  }
+}

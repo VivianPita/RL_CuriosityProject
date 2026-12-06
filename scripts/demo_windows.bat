@@ -5,6 +5,13 @@ REM Run it once, after all final runs are finished. It only reads the runs, it d
 cd /d "%~dp0.."
 set LOG=%CD%\demo_log.txt
 echo ==== demo %date% %time% > "%LOG%"
+echo Test del replay (circa 1 minuto)...
+.venv\Scripts\python.exe -m pytest -q tests\test_train_smoke.py -k inspect >> "%LOG%" 2>&1
+if errorlevel 1 (
+  echo ERRORE: il test del replay non passa, vedi demo_log.txt
+  pause
+  exit /b 1
+)
 call :one noisy\doorkey__rnd__tv-local__s0         rnd_doorkey_noisy_tv
 call :one core\doorkey__rnd__tv-none__s0           rnd_doorkey_no_tv
 call :one noisy\doorkey__count-obs__tv-local__s0   count_pixels_doorkey_noisy_tv

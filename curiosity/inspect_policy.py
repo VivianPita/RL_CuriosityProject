@@ -12,7 +12,10 @@ stochastic policy (as in training; ``--greedy`` for argmax) and writes to
   * ``actions.png``     how often each action is chosen
   * ``heatmap.png``     where the agent spends its time (cells of the grid, all episodes)
   * ``int_reward.png``  intrinsic reward along the first episode, by action
-  * ``episode_0.gif``   the first episode, full map (agent's view highlighted)
+  * ``episode_0.gif``   the first episode: left, the full map (agent's view highlighted;
+                        with a noisy TV, its cell has a magenta border and shows noise
+                        while it is in the agent's view); right, the image the agent
+                        actually receives (the policy's input)
 
 The intrinsic reward is computed with the bonus as it is at the end of
 training (ICM, ICM-pixels, RND). Count bonuses do not save their table, so
@@ -30,10 +33,45 @@ import torch
 from torch.distributions import Categorical
 
 from .bonuses import RND, make_bonus
-from .envs import ACTION_NAMES, make_env
+from .envs import ACTION_NAMES, NoisyTVWrapper, make_env
 from .models import ActorCritic
 
 MAX_GIF_FRAMES = 300
+MAP_TILE = 24
+TV_BORDER = np.array([214, 51, 132], dtype=np.uint8)  # magenta: not a MiniGrid object colour
+
+
+def find_tv(env):
+    """The NoisyTVWrapper inside ``env``, or None."""
+    e = env
+    while e is not None:
+        if isinstance(e, NoisyTVWrapper):
+            return e
+        e = getattr(e, "env", None)
+    return None
+
+
+def demo_frame(env, obs, tv_in_view: bool, rng) -> np.ndarray:
+    """Full map (with the TV drawn) beside the agent's own view, as one RGB image."""
+    u = env.unwrapped
+    m = u.get_frame(highlight=True, tile_size=MAP_TILE).copy()
+    tv = find_tv(env)
+    if tv is not None and tv.tv_pos is not None:
+        x, y = tv.tv_pos
+        ys, xs = slice(y * MAP_TILE, (y + 1) * MAP_TILE), slice(x * MAP_TILE, (x + 1) * MAP_TILE)
+        if tv_in_view:
+            m[ys, xs] = rng.integers(0, 256, size=(MAP_TILE, MAP_TILE, 3), dtype=np.uint8)
+        b = 3
+        m[ys, xs][:b], m[ys, xs][-b:] = TV_BORDER, TV_BORDER
+        m[ys, xs][:, :b], m[ys, xs][:, -b:] = TV_BORDER, TV_BORDER
+    view = np.asarray(obs)[-3:].transpose(1, 2, 0)  # latest frame, HWC
+    h = m.shape[0]
+    k = max(1, h // view.shape[0])
+    view = view.repeat(k, axis=0).repeat(k, axis=1)
+    pad = np.full((h, view.shape[1], 3), 255, dtype=np.uint8)
+    pad[: min(h, view.shape[0])] = view[:h]
+    gap = np.full((h, 12, 3), 255, dtype=np.uint8)
+    return np.concatenate([m, gap, pad], axis=1)
 
 
 def load_run(run_dir: str, device):
@@ -59,6 +97,7 @@ def play(env, agent, bonus, device, episodes: int, greedy: bool, seed: int, gif_
     ep_stats, int_by_action = [], [[] for _ in range(n_actions)]
     first_trace, frames = [], []
     learned = bonus.learned and not (isinstance(bonus, RND) and bonus._mean is None)
+    draw_rng = np.random.default_rng(seed)
 
     for ep in range(episodes):
         obs, info = env.reset(seed=seed + ep)
@@ -69,7 +108,7 @@ def play(env, agent, bonus, device, episodes: int, greedy: bool, seed: int, gif_
             if x < visits.shape[0] and y < visits.shape[1]:
                 visits[x, y] += 1
             if ep == 0 and gif_path and len(frames) < MAX_GIF_FRAMES:
-                frames.append(u.get_frame(highlight=True, tile_size=16))
+                frames.append(demo_frame(env, obs, bool(info.get("tv_in_view", False)), draw_rng))
             o = torch.as_tensor(obs, device=device).unsqueeze(0)
             with torch.no_grad():
                 logits, _, _ = agent(o)
