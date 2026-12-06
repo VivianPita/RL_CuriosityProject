@@ -34,7 +34,9 @@ The TV only changes observations. Rewards, dynamics and the true-state hash used
 ## Results (final runs, 95 runs, 5 seeds each)
 
 **Report and slides (PDF): [`docs/deliverables/report.pdf`](docs/deliverables/report.pdf) ·
-[`docs/deliverables/slides.pdf`](docs/deliverables/slides.pdf).** Full tables:
+[`docs/deliverables/slides.pdf`](docs/deliverables/slides.pdf) · slides with the animated demo GIFs:
+[`slides_with_gifs.pptx`](docs/deliverables/slides_with_gifs.pptx) (PowerPoint, plays in slideshow) and
+[`slides_with_gifs.html`](docs/deliverables/slides_with_gifs.html) (download and open in a browser).** Full tables:
 [`results/final/summary.md`](results/final/summary.md) and [`results/final/degradation.md`](results/final/degradation.md);
 method-by-method check against our own metrics and published work: [`docs/RESULTS_ANALYSIS.md`](docs/RESULTS_ANALYSIS.md);
 discussion in `docs/PROJECT_LOG.md` (2026-12-06).

@@ -636,6 +636,22 @@ et al. 2022; Raileanu & Rocktäschel 2020). **Slides PDF** is rendered from the 
 Chrome, so the headings use Inter instead of Space Grotesk and the demo GIFs appear as single frames; the live deck
 keeps the animations.
 
+## 2026-12-06 — Slides with animated demo GIFs
+
+A PDF cannot play animations, so the demo slide of `slides.pdf` shows still frames. Two more versions of the same
+13 slides are in `docs/deliverables/`:
+
+* `slides_with_gifs.pptx`: each slide is a full-slide picture of the deck; on the Demo slide the three replays (RND
+  without the TV, RND with the TV, Count with the TV) are real animated GIFs placed over it, which play in
+  PowerPoint's slideshow (and in Google Slides). Speaker notes are included. Text is not editable in this version:
+  edit the live deck instead and rebuild.
+* `slides_with_gifs.html`: one self-contained file (images embedded) that shows all slides one under the other and
+  plays the GIFs in any browser; on GitHub, download it first (GitHub does not render HTML).
+
+Both are rendered from the deck's slide files with headless Chrome, so headings use Inter instead of Space Grotesk.
+The RND-with-TV GIF is cut to its first 160 frames to keep the file small; the agent's behaviour is the same for
+the rest of the episode (`results/demo/rnd_doorkey_noisy_tv/episode_0.gif` has the full 297 frames).
+
 ---
 
 ## How to add an entry
