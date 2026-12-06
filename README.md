@@ -33,8 +33,11 @@ The TV only changes observations. Rewards, dynamics and the true-state hash used
 
 ## Results (final runs, 95 runs, 5 seeds each)
 
-Full tables: [`results/final/summary.md`](results/final/summary.md) and
-[`results/final/degradation.md`](results/final/degradation.md); discussion in `docs/PROJECT_LOG.md` (2026-12-06).
+**Report and slides (PDF): [`docs/deliverables/report.pdf`](docs/deliverables/report.pdf) ·
+[`docs/deliverables/slides.pdf`](docs/deliverables/slides.pdf).** Full tables:
+[`results/final/summary.md`](results/final/summary.md) and [`results/final/degradation.md`](results/final/degradation.md);
+method-by-method check against our own metrics and published work: [`docs/RESULTS_ANALYSIS.md`](docs/RESULTS_ANALYSIS.md);
+discussion in `docs/PROJECT_LOG.md` (2026-12-06).
 
 * **Without the TV**, RND solves MultiRoom-N4-S5 and KeyCorridorS3R3 on all 5 seeds (no other method more than 1/5);
   Count is best on DoorKey-8x8; ICM never solves the two harder environments.

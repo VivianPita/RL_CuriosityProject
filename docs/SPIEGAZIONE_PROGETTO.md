@@ -173,6 +173,39 @@ Vedi [ROADMAP.md](ROADMAP.md):
 4. esperimenti finali: 3 ambienti, noisy TV, ICM-pixels, 5 seed;
 5. analisi, report, demo.
 
+## 11. Risultati finali: hanno senso? (6 dicembre 2026)
+
+Dopo le 95 run finali abbiamo controllato, metodo per metodo, se i risultati sono coerenti tra loro e con la
+letteratura. Dettagli e numeri completi in `docs/RESULTS_ANALYSIS.md` (in inglese).
+
+**Due controlli dicono che l'esperimento è costruito bene.** PPO senza curiosità non risente della TV (successo
+0,62 → 0,61, guarda la TV il 35% del tempo): la TV da sola non rende il compito più difficile. Il Count sui pixel,
+invece, viene catturato (0/5, TV in vista l'84% del tempo): la TV è un vero distrattore per chi misura la novità
+sui pixel.
+
+| Metodo | Cosa abbiamo trovato | Coerente con la letteratura? |
+|---|---|---|
+| PPO | DoorKey 3/5, compiti difficili 0/5, la TV non cambia nulla | Sì |
+| Count (stato vero) | il migliore su DoorKey, non risolve KeyCorridor pur esplorando moltissimo, ignora la TV | Sì |
+| Count (pixel) | catturato dalla TV | Sì, è il fallimento "da manuale" |
+| ICM | esplora poco e gira su se stesso (99% rotazioni su MultiRoom); con la TV inconcludente | In parte: in altri lavori su MiniGrid l'ICM risolve i compiti facili |
+| ICM-pixels | non attratto dalla nostra TV | Non confrontabile: nel paper il rumore copre il 40% dell'immagine, la nostra TV il 2% |
+| RND | il migliore senza TV (5/5 su MultiRoom e KeyCorridor), catturato completamente con la TV | Sì: altri lavori trovano RND vulnerabile al noisy TV in MiniGrid |
+
+**Le prove più forti, dai replay degli agenti addestrati:**
+
+* **RND:** con la TV riceve un bonus di circa 0,041 per passo, circa 100 volte quello dell'agente senza TV. La
+  TV per lui non smette mai di essere "nuova", quindi resta lì.
+* **ICM:** dopo una rotazione riceve un bonus 8–13 volte più alto che dopo un passo avanti. Per questo impara a
+  girare su se stesso.
+
+**L'unico punto debole è l'ICM**, che esplora male già senza TV. Le spiegazioni probabili, non verificate una per
+una:
+1. usiamo immagini a colori, non la griglia simbolica degli altri lavori, e meno passi di training;
+2. abbiamo normalizzato le sue feature;
+3. in una vista in prima persona girarsi cambia tutta l'immagine, quindi il modello sbaglia di più dopo le
+   rotazioni.
+
 ## Glossario rapido
 
 | Termine | Significato |

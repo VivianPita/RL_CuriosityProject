@@ -613,6 +613,29 @@ The paper tests whether ICM ignores noise it is forced to see (ICM-pixels fails 
 tests whether a bonus pulls the agent toward noise it can choose to watch. It is an extension, not a reproduction;
 `--tv global` (fixed noise) is implemented but not in the final runs.
 
+## 2026-12-06 — Do the results make sense? Check per method; report and slides as PDF
+
+**Files**: `docs/RESULTS_ANALYSIS.md` (full check, English), section 11 of `docs/SPIEGAZIONE_PROGETTO.md` (Italian
+summary), `docs/deliverables/report.pdf` (12 pages, A4) and `docs/deliverables/slides.pdf` (13 slides).
+
+**Verdict**: the results are coherent. The two controls behave as designed — PPO is not affected by the TV
+(negative control) and the frame count is captured (positive control). RND, both counts and PPO agree with
+published work: RND is reported susceptible to noisy TVs in MiniGrid by Mavor-Parker et al. (2022), while the RND
+paper (Burda et al., 2018b) argues only for robustness to stochastic *transitions* and does not test random
+observations; counts and RND solve the easier MiniGrid tasks in Raileanu & Rocktäschel (2020). ICM is the exception:
+it fails where earlier MiniGrid work reports success, most likely because of pixel input, short budgets, the
+L2-normalised features and egocentric turns (not tested one by one). ICM-pixels is not comparable with Pathak et al.
+(2017), whose noise covered 40% of the image.
+
+**New evidence from the replays** (`results/demo/*/summary.json`, raw bonus of the final networks):
+RND with the TV still receives ~0.041 per step vs ~0.0004 without the TV (~100×); ICM on MultiRoom receives 0.15
+(left) and 0.24 (right) after a turn vs 0.019 after a forward step (8–13×). Both are now in the report's Discussion.
+
+**Report** gained a "Consistency with prior work, method by method" subsection and two references (Mavor-Parker
+et al. 2022; Raileanu & Rocktäschel 2020). **Slides PDF** is rendered from the deck's own slide files with headless
+Chrome, so the headings use Inter instead of Space Grotesk and the demo GIFs appear as single frames; the live deck
+keeps the animations.
+
 ---
 
 ## How to add an entry
