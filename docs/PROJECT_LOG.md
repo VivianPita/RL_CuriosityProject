@@ -665,6 +665,16 @@ No code, run or result changed.
 * **Status table** above: weeks 3–6 marked as done.
 * **`SPIEGAZIONE_PROGETTO.md`**: the choice to keep Count, section 9 and section 10 now describe the finished project.
 
+## 2026-12-22 — Authors and a further limitation
+
+* The report and the slide cover now name the group: Francesca Forghieri, Davide Timperi, Alexandru Vivian Pita.
+* **Pilot and final seeds overlap** (added to Section 7 of the report). The pilot used seeds 0–2, which are also among
+  the final seeds 0–4, so tuning and evaluation are not fully independent.
+* **The same seed does not reproduce a run exactly.** 12 DoorKey-8x8 runs exist in both `runs/pilot/` and `runs/core/`
+  with the same method, coefficient and seed (PPO, Count 0.003, ICM 0.05, RND 0.05; seeds 0–2). Their `progress.csv`
+  differ within the first 4 updates, and 4 of 12 change outcome (final success above or below 0.5): PPO seeds 0 and 1,
+  ICM seeds 0 and 1. All Count and RND pairs agree (solved both times).
+
 ---
 
 ## How to add an entry
