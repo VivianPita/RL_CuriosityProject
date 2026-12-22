@@ -94,8 +94,8 @@ Training is resumable: `--deadline <unix time>` saves `checkpoint.pt` and stops 
 time; running the same command again continues the run. `--checkpoint-every N` also saves every N updates.
 
 Every `curiosity.train` flag can be passed through `curiosity.sweep` too (e.g. `--frame-stack 4`).
-Step budgets are in `curiosity/sweep.py` (`STEPS`); the starting intrinsic coefficients are in
-`curiosity/train.py` (`DEFAULT_INT_COEF`). Both are first guesses to be fixed after the pilot.
+Step budgets are in `curiosity/sweep.py` (`STEPS`); the intrinsic coefficients chosen by the pilot are
+in `curiosity/train.py` (`DEFAULT_INT_COEF`). These are the values used for the final runs.
 
 ## Outputs
 
@@ -170,8 +170,8 @@ MultiRoom and KeyCorridor) are in [`results/demo/`](results/demo), made with `sc
   (`--icm-feat-norm false` for the original, unbounded features).
 * RND observation normalisation: per pixel (`--rnd-obs-norm pixel`, as in the paper, default) or per
   colour channel (`--rnd-obs-norm channel`).
-* Provisional intrinsic coefficients (`DEFAULT_INT_COEF`): count 0.01, ICM / ICM-pixels / RND 0.1,
-  to be fixed by the pilot.
+* Intrinsic coefficients (`DEFAULT_INT_COEF`), fixed by the pilot: count 0.003, ICM and RND 0.05. ICM-pixels was
+  not tuned and uses ICM's value.
 * RND sees the latest frame, normalised per pixel and clipped to [-5, 5].
 * Success and return are measured on training episodes (stochastic policy).
 * The original ICM paper uses A3C; here every method uses PPO, as in Burda et al. 2018.

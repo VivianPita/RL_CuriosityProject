@@ -9,10 +9,10 @@ Raw data for every entry is in the repo (paths given below).
 | Week | Plan | Status |
 |------|------|--------|
 | 1 | Infrastructure, PPO, throughput | ✅ code + tests · ✅ sanity check (PPO solves DoorKey-5x5) |
-| 2 | ICM, RND, Count, noisy TV | ✅ code + tests · ✅ smoke test · ✅ diagnosis · ✅ fixes · ✅ diagnosis v2 · ✅ diagnosis v3 · ✅ code frozen (`v1.0-frozen`) · ✅ pilot · ✅ coefficients fixed (`v1.1-final-config`) · ✅ resumable training (`v1.2-final-runs`) · ⏳ **final runs** (roadmap steps 6–7) |
-| 3 | Pilot: tune `int_coef` on DoorKey | to do (after the diagnosis) |
-| 4–5 | Core runs, noisy TV, ICM-pixels | to do |
-| 6 | Report, demo | to do |
+| 2 | ICM, RND, Count, noisy TV | ✅ code + tests · ✅ smoke test · ✅ diagnosis · ✅ fixes · ✅ diagnosis v2 · ✅ diagnosis v3 · ✅ code frozen (`v1.0-frozen`) · ✅ pilot · ✅ coefficients fixed (`v1.1-final-config`) · ✅ resumable training (`v1.2-final-runs`) |
+| 3 | Pilot: tune `int_coef` on DoorKey | ✅ 60 runs, checked on MultiRoom · ✅ Count 0.003, ICM 0.05, RND 0.05 |
+| 4–5 | Core runs, noisy TV, ICM-pixels | ✅ 95 final runs (60 core, 30 noisy TV, 5 ICM-pixels), 5 seeds each |
+| 6 | Report, demo | ✅ analysis · ✅ demo replays · ✅ report and slides (`docs/deliverables/`) |
 
 ## Machine and software
 
@@ -651,6 +651,19 @@ A PDF cannot play animations, so the demo slide of `slides.pdf` shows still fram
 Both are rendered from the deck's slide files with headless Chrome, so headings use Inter instead of Space Grotesk.
 The RND-with-TV GIF is cut to its first 160 frames to keep the file small; the agent's behaviour is the same for
 the rest of the episode (`results/demo/rnd_doorkey_noisy_tv/episode_0.gif` has the full 297 frames).
+
+## 2026-12-22 — Corrections to the documents
+
+No code, run or result changed.
+
+* **MultiRoom has 6 rooms, not 4.** `MiniGrid-MultiRoom-N4-S5-v0` generates 6 rooms (5 doors) despite the "N4" in its
+  name: checked on 200 resets with MiniGrid 3.3.0. It fits the 120-step limit (20 per room) and the 5 doors opened in
+  the RND replays. The report, the slides (all three files) and `SPIEGAZIONE_PROGETTO.md` said four rooms; now fixed.
+* **`report.pdf`**: the advantage formula in Section 2 was printed as LaTeX source; it is now typeset.
+* **README**: the intrinsic coefficients were still the ones from before the pilot (count 0.01, others 0.1). It now gives
+  the values used in the final runs (count 0.003, others 0.05).
+* **Status table** above: weeks 3–6 marked as done.
+* **`SPIEGAZIONE_PROGETTO.md`**: the choice to keep Count, section 9 and section 10 now describe the finished project.
 
 ---
 

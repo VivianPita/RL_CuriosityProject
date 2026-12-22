@@ -2,7 +2,7 @@
 
 Materiale di studio per il gruppo: cosa fa il progetto, da dove vengono i metodi e perché li confrontiamo.
 Utile anche per preparare le domande di teoria della demo. Per i risultati e le decisioni prese vedi
-[PROJECT_LOG.md](PROJECT_LOG.md); per i passi che mancano vedi [ROADMAP.md](ROADMAP.md).
+[PROJECT_LOG.md](PROJECT_LOG.md); per i passi seguiti vedi [ROADMAP.md](ROADMAP.md).
 
 ---
 
@@ -31,7 +31,7 @@ Nel progetto ci sono tre compiti, in ordine di difficoltà:
 | Ambiente | Cosa deve fare l'agente |
 |----------|-------------------------|
 | **DoorKey-8x8** | trovare la chiave, aprire la porta, raggiungere l'uscita |
-| **MultiRoom-N4-S5** | attraversare 4 stanze collegate da porte |
+| **MultiRoom-N4-S5** | attraversare 6 stanze collegate da 5 porte (il nome dice "N4", ma questa versione ne genera 6) |
 | **KeyCorridorS3R3** | trovare la chiave nascosta in una stanza laterale e raggiungere l'obiettivo dietro una porta chiusa altrove |
 
 Nel codice le osservazioni sono immagini RGB 56×56 (7×7 caselle da 8 pixel).
@@ -106,8 +106,8 @@ davvero il filtro dell'inverse model, soprattutto col noisy TV.
 Bonus = 1/√N(s), dove N(s) è quante volte l'agente è stato nello stato s. È l'esplorazione classica basata sui
 conteggi. In MiniGrid si può contare davvero perché gli stati sono discreti, quindi fa da termine di paragone:
 ICM e RND sono di fatto due modi di approssimare "quanto è nuovo questo stato" quando gli stati non si possono
-contare. **Il gruppo decide se tenerlo negli esperimenti finali**; se resta, nel report va presentato come
-riferimento, non come metodo studiato.
+contare. **Il gruppo ha deciso di tenerlo negli esperimenti finali** come riferimento ideale, non come metodo
+studiato: conta lo stato vero del gioco, un'informazione che gli altri metodi non hanno.
 
 ### Ruoli in sintesi
 
@@ -148,30 +148,28 @@ Previsione teorica:
 Tutto su **5 seed** con intervalli di confidenza al 95%: in RL una singola run può essere fortuna (lo abbiamo
 visto nella diagnosi v2, dove la stessa configurazione di PPO una volta ha risolto DoorKey e un'altra no).
 
-## 9. Cosa abbiamo scoperto finora (30 novembre 2026)
+## 9. Cosa abbiamo scoperto prima delle run finali
 
-Dettagli e grafici in [PROJECT_LOG.md](PROJECT_LOG.md).
+Diagnosi e pilot sono serviti a verificare i metodi e a scegliere i coefficienti. Dettagli e grafici in
+[PROJECT_LOG.md](PROJECT_LOG.md).
 
 1. Il codice funziona: test, PPO di base e analisi sono a posto.
 2. **MultiRoom e KeyCorridor sono davvero difficili**: PPO da solo non li risolve in 1 milione di step. Sono gli
    ambienti giusti per mostrare cosa aggiunge la curiosità.
 3. **DoorKey è al limite**: PPO da solo a volte lo risolve e a volte no, quindi servono più seed.
-4. All'inizio il bonus era scalato male (troppo forte per Count, troppo debole per ICM/RND). Dopo le correzioni
-   pesa quanto il segnale vero, e Count esplora più di tutti.
-5. **ICM si mette a girare su sé stesso**: ruotare la visuale è la cosa più difficile da prevedere per il forward
-   model, quindi resta sempre "sorprendente". È una distrazione causata dall'agente stesso: un esempio concreto
-   del tema del progetto.
-6. **RND tende a restare fermo**, probabilmente per come normalizza l'immagine (pixel per pixel).
+4. All'inizio il bonus era scalato male (troppo forte per Count, troppo debole per ICM/RND). Lo abbiamo corretto
+   prima di ogni confronto.
+5. **ICM si mette a girare su sé stesso.** Abbiamo provato tre velocità di apprendimento del forward model e nessuna
+   lo risolve: il comportamento è riportato come risultato.
+6. **RND con un'altra normalizzazione** dell'immagine (per canale invece che per pixel) migliora solo in 1 seed su 3:
+   resta quella del paper.
+7. **Il pilot ha scelto i coefficienti**: Count 0,003, ICM 0,05, RND 0,05. ICM-pixels usa il valore di ICM.
 
-## 10. Prossimi passi
+## 10. Stato del progetto
 
-Vedi [ROADMAP.md](ROADMAP.md):
-
-1. diagnosi v3: ICM smette di girare con un forward model più veloce? RND migliora con un'altra normalizzazione?
-2. congelamento del codice;
-3. *pilot*: scegliere quanto pesa la curiosità per ogni metodo (3 seed);
-4. esperimenti finali: 3 ambienti, noisy TV, ICM-pixels, 5 seed;
-5. analisi, report, demo.
+Tutti i passi della [ROADMAP.md](ROADMAP.md) sono conclusi: diagnosi, congelamento del codice, pilot, 95 run finali
+(3 ambienti, noisy TV, ICM-pixels, 5 seed), analisi, demo, report e slide. Report e slide sono in
+[`deliverables/`](deliverables).
 
 ## 11. Risultati finali: hanno senso? (6 dicembre 2026)
 
